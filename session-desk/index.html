@@ -89,6 +89,12 @@ textarea{min-height:52px;resize:vertical}
 .setup dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:10px 0;font-size:.84rem}
 .setup dt{color:var(--muted)} .setup dd{margin:0;font-variant-numeric:tabular-nums}
 .setup .use{font-size:.86rem;border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.setup details{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.setup summary{cursor:pointer;font-weight:600;font-size:.9rem}
+.setup .clock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:6px 0 10px}
+.setup .clock div{background:var(--bg);border-radius:4px;padding:5px 6px;font-size:.74rem;color:var(--muted)}
+.setup .clock b{display:block;font-family:var(--mono);font-size:1rem;color:var(--ink)}
+.setup .play-t{margin:4px 0 10px}
 .dots{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
 .dot{width:12px;height:12px;border-radius:50%;border:1px solid var(--line)}
 .dot.y{background:var(--bull);border-color:var(--bull)} .dot.n{background:var(--bear);border-color:var(--bear)}
@@ -287,7 +293,7 @@ details.card summary{cursor:pointer}
           <label for="f-pnl">Net P&amp;L ($)<input type="number" id="f-pnl" step="0.01" required></label>
         </div>
         <div class="row">
-          <label for="f-setup">Setup<select id="f-setup" required><option value="" selected disabled>Choose the setup…</option><optgroup label="Playbook"><option value="A">A · London counter-side sweep</option><option value="B1">B1 · Midnight magnet</option><option value="B2">B2 · Sweep against the 4H, continuation</option><option value="B3">B3 · 4H trend resumes after a pullback</option><option value="B5">B5 · Open inside London</option></optgroup><optgroup label="Watch / context"><option value="C1">C1 · Asia counter-side sweep</option><option value="X1">X1 · Trend open, don't fade</option></optgroup><optgroup label="Other"><option value="Standard">Standard · indicator 5M OTE</option><option value="Deviation">Deviation · outside the plan</option></optgroup></select></label>
+          <label for="f-setup">Setup<select id="f-setup" required><option value="" selected disabled>Choose the setup…</option><optgroup label="Playbook"><option value="A">A · London counter-side sweep</option><option value="B1">B1 · Midnight magnet</option><option value="B2">B2 · London sweep with the 4H, retake it</option><option value="B3">B3 · 4H trend resumes after a pullback</option><option value="B5">B5 · Open inside London</option></optgroup><optgroup label="Watch / context"><option value="C1">C1 · Asia counter-side sweep</option><option value="X1">X1 · Trend open, don't fade</option></optgroup><optgroup label="Other"><option value="Standard">Standard · indicator 5M OTE</option><option value="Deviation">Deviation · outside the plan</option></optgroup></select></label>
           <label for="f-tf">Executed on<select id="f-tf"><option>1M</option><option selected>5M</option><option>15M</option><option>1H</option></select></label>
           <label for="f-exitby">Exit<select id="f-exitby"><option>Take profit</option><option>Stop</option><option>Breakeven</option><option>Manual</option></select></label>
           <label for="f-plan">Followed the plan?<select id="f-plan"><option value="yes">Yes</option><option value="no">No</option></select></label>
@@ -426,6 +432,35 @@ function renderStudyStatic() {
 }
 
 
+// "How it plays out": timing, failures and levels from the study; dip depth and limit entries once 1M data allows
+function renderPlay(c, r, add, pctTxt) {
+  const p = r.play; if (!p) return;
+  const det = add(c, 'details'); add(det, 'summary', '', 'How it plays out');
+  if (r.entry) { const e = add(det, 'p', 'small', r.entry); e.style.margin = '8px 0'; }
+  add(det, 'div', 'small muted', `Target reached by… (15M sample, ${p.n} days)`);
+  const clock = add(det, 'div', 'clock');
+  [['9:45', 'by 9:45'], ['10:15', 'by 10:15'], ['10:45', 'by 10:45'], ['12:00', 'by noon']].forEach(([k, lab]) => { const d = add(clock, 'div'); add(d, 'b', '', pctTxt(p.hit_by[k])); d.append(lab); });
+  const ul = add(det, 'ul', 'rules small');
+  if (p.fast && p.fast.days) add(ul, 'li', '', `Target reached before the indicator's 5M structure shift on ${p.fast.before} of ${p.fast.days} days with 5M data.`);
+  add(ul, 'li', '', `Target is about ${p.dist_med} pts from the 9:30 open (median).`);
+  if (p.fail_pct) add(ul, 'li', '', `No target by noon on ${p.fail_pct}% of days.` + (p.fail_adv !== null ? ` On those days price ran about ${p.fail_adv} pts the other way, so a deep, fast move against the bias is the warning sign.` : ''));
+  if (p.levels && p.levels.length) {
+    add(det, 'div', 'small muted', 'Levels on the pullback side of the open: distance · how often tagged by noon');
+    const lu = add(det, 'ul', 'rules small play-t');
+    p.levels.forEach(l => add(lu, 'li', '', `${l.label}: ~${l.dist_med} pts · ${l.touch_pct}% of ${l.days} days`));
+  }
+  if (p.precise) {
+    const q = p.precise;
+    add(det, 'div', 'small muted', `Limit entries from 1M data (${q.days} days): dip before the target ~${q.pull_med} pts median, ${q.pull_p75} at the 75th percentile`);
+    const box = add(det, 'div', 'tbox play-t'); const t = add(box, 'table');
+    t.innerHTML = '<thead><tr><th>Limit beyond the open</th><th class="num">Filled</th><th class="num">Won (40-pt stop)</th><th class="num">Avg R</th></tr></thead>';
+    const tb = add(t, 'tbody');
+    q.ladder.forEach(l => { const tr = add(tb, 'tr'); add(tr, 'td', '', l.depth ? `${l.depth} pts` : 'At the open'); add(tr, 'td', 'num', l.fill + '%'); add(tr, 'td', 'num', l.win === null ? '—' : `${l.win}% of ${l.n}`); add(tr, 'td', 'num', l.avgR === null ? '—' : (l.avgR > 0 ? '+' : '') + l.avgR); });
+  } else {
+    add(det, 'p', 'note small', `How deep the dip goes before the target, and where a limit order fills best, needs 1M bars for the first hour (15M bars can't tell which came first). ${p.days_1m} of 10 setup days so far; keep uploading NQ1! 1M each week and this table appears.`);
+  }
+}
+
 function renderSetups() {
   const box = $('#setupCards'); box.replaceChildren();
   const rules = (STUDY && STUDY.setups && STUDY.setups.rules) || [];
@@ -446,8 +481,9 @@ function renderSetups() {
      ['15M sample', `${pctTxt(r.pct15)} of ${r.n15} days`],
      ['Target from the open', r.dist_med === null ? '—' : `~${r.dist_med} pts (median)`],
      ['Heat before it hit', r.heat_med === null ? '—' : `~${r.heat_med} pts (median)`],
-     ['Hit by 10:30', pctTxt(r.by_1030)]].forEach(([k, v]) => { add(dl, 'dt', '', k); add(dl, 'dd', '', v); });
+     ['Of the hits, by 10:30', pctTxt(r.by_1030)]].forEach(([k, v]) => { add(dl, 'dt', '', k); add(dl, 'dd', '', v); });
     add(c, 'div', 'use', r.use);
+    renderPlay(c, r, add, pctTxt);
     if (r.recent && r.recent.length) {
       add(c, 'div', 'small muted', 'Latest days, newest first').style.marginTop = '8px';
       const dots = add(c, 'div', 'dots');
