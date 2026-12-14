@@ -973,7 +973,7 @@ const proMnq = (risk, stop) => Math.min(5, Math.floor(risk / ((stop || 40) * 2))
 function proPayout(c, bal, locked, weekProfit) {
   if (!locked) return 0;
   const amt = bal >= c.keep2 ? bal - c.keep2 : weekProfit > 0 ? Math.min(0.5 * weekProfit, bal - c.keep1) : 0;
-  return amt < 100 ? 0 : Math.floor(amt);
+  return amt <= 250 ? 0 : Math.floor(amt); // TPT charges $50 on withdrawals of $250 or less, so wait until it is more
 }
 const weekStart = d => { const t = new Date(d + 'T12:00:00Z'); const dow = t.getUTCDay(); t.setUTCDate(t.getUTCDate() - ((dow + 6) % 7)); return t.toISOString().slice(0, 10); };
 
