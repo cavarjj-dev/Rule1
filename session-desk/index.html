@@ -164,9 +164,9 @@ details.card summary{cursor:pointer}
   <!-- SETUPS -->
   <section class="panel" id="setups" hidden>
     <h2>Setup playbook</h2>
-    <p class="lede" style="margin-bottom:14px">Every rule is read before the open and stated relative to the 4H bias, so a bearish day with the London high swept and a bullish day with the London low swept are the same setup. Hit rates are from the hourly year; the 15M check, target distance and heat are from the 15M sample with the 9:30 open.</p>
+    <p class="lede" style="margin-bottom:14px">Every rule is read before the open and stated relative to the 4H bias, so a bearish day with the London high swept and a bullish day with the London low swept are the same setup. Hit rates are from five years of hourly bars (Dec 2021 to now); the 15M check, target distance and heat use the 9:30 open. The rules were found on Sep 2025 to Dec 2026, so each card also shows how the rule did on the years before that, which were never used to find it.</p>
     <div id="setupCards" class="grid"></div>
-    <div class="alert" id="setupNote"><b>How these were found:</b> about 2,500 combinations of pre-open conditions and targets were tested. A rule is listed only if it beats the baseline by 10 points, holds in both halves of the year, and agrees with the 15M sample. Testing that many combinations flatters the winners, so expect live hit rates a few points lower and keep tagging trades by setup.</div>
+    <div class="alert" id="setupNote"><b>How these were found:</b> about 2,500 combinations of pre-open conditions and targets were tested on Sep 2025 to Oct 2026. Testing that many flatters the winners, so each card shows the honest check: the hit rate on Dec 2021 to Aug 2025, years never used to find the rules. When that number is well below the recent one, or close to what the same target does on any day, treat the setup with caution.</div>
   </section>
 
   <!-- NEWS -->
@@ -477,7 +477,7 @@ function renderSetups() {
     add(big, 'span', 'big num', pctTxt(r.pct));
     add(big, 'span', 'small muted', `reached ${r.target.charAt(0).toLowerCase() + r.target.slice(1)} · ${r.n} days`);
     const dl = add(c, 'dl');
-    [['Each half of the year', `${pctTxt(r.first_half)} / ${pctTxt(r.second_half)}`],
+    [['Unseen years / since Sep 2025', `${pctTxt(r.first_half)} / ${pctTxt(r.second_half)}`],
      ['15M sample', `${pctTxt(r.pct15)} of ${r.n15} days`],
      ['Target from the open', r.dist_med === null ? '—' : `~${r.dist_med} pts (median)`],
      ['Heat before it hit', r.heat_med === null ? '—' : `~${r.heat_med} pts (median)`],
