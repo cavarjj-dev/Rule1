@@ -108,6 +108,26 @@ textarea{min-height:52px;resize:vertical}
 .pro-gloss dt{font-weight:600} .pro-gloss dd{margin:0;color:var(--muted)}
 details.card summary{cursor:pointer}
 @keyframes fade{from{opacity:.4}to{opacity:1}}
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.stage{border:1px solid var(--line);border-radius:10px;padding:10px 12px;opacity:.75}
+.stage p{margin:6px 0 0}
+.stage.on{opacity:1;border-color:var(--accent);background:var(--accent-soft)}
+.stage.done{opacity:1}
+.stage.done b{color:var(--bull)}
+.gate-h{margin:10px 0 4px}
+.gates{list-style:none;padding-left:0}
+.gates li{margin-bottom:6px}
+.gmark{display:inline-block;width:1.2em;font-family:var(--mono);font-weight:600}
+.g-ok .gmark{color:var(--bull)} .g-no{color:var(--muted)} .g-no .gmark{color:var(--accent)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
+.kpi .kv{font-family:var(--display);font-size:1.35rem;font-weight:600;margin:2px 0}
+.kv.warn{color:var(--accent)}
+.prof{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.prof:first-child{border-top:0;margin-top:0;padding-top:0}
+.prof-name{font-weight:600;margin-bottom:6px}
+.prof-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label.chk{flex-direction:row!important;align-items:center;gap:8px}
+#sizeHint{margin-top:-2px}
 </style>
 </head>
 <body>
@@ -134,6 +154,7 @@ details.card summary{cursor:pointer}
     <button role="tab" id="tab-news" aria-selected="false" data-tab="news">News days</button>
     <button role="tab" id="tab-exec" aria-selected="false" data-tab="exec">Execution</button>
     <button role="tab" id="tab-accounts" aria-selected="false" data-tab="accounts">Accounts</button>
+    <button role="tab" id="tab-path" aria-selected="false" data-tab="path">Path to live</button>
   </nav>
 
   <!-- STUDY -->
@@ -299,8 +320,22 @@ details.card summary{cursor:pointer}
           <label for="f-plan">Followed the plan?<select id="f-plan"><option value="yes">Yes</option><option value="no">No</option></select></label>
           <label for="f-notes" style="grid-column:span 2">Notes<textarea id="f-notes" placeholder="What did you see? Why this trade?"></textarea></label>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" type="submit" id="saveTrade">Save trade</button><button class="btn ghost" type="button" id="cancelEdit" hidden>Cancel edit</button><span class="status" id="formStatus"></span></div>
+        <p class="small muted" id="sizeHint"></p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" type="submit" id="saveTrade">Save trade</button><button class="btn ghost" type="button" id="cancelEdit" hidden>Cancel edit</button><button class="btn ghost" type="button" id="passInstead">I passed on this one</button><span class="status" id="formStatus"></span></div>
       </form>
+    </div>
+
+    <h2>Saw it, passed</h2>
+    <div class="card" id="passCard">
+      <p class="note">Log setups you saw and didn't take, with one line on why. After each Saturday refresh the page checks what price did, so you can see whether your passes were good calls.</p>
+      <form id="passForm"><div class="row">
+        <label for="ps-date">Date<input type="date" id="ps-date"></label>
+        <label for="ps-time">Time (ET)<input type="time" id="ps-time"></label>
+        <label for="ps-setup">Setup<select id="ps-setup"><option value="" selected disabled>Choose…</option><option value="A">A · London counter-side sweep</option><option value="B1">B1 · Midnight magnet</option><option value="B2">B2 · Continuation through the London sweep (with the 4H)</option><option value="B3">B3 · 4H trend resumes after a pullback</option><option value="B5">B5 · Open inside London</option><option value="C1">C1 · Asia counter-side sweep</option><option value="X1">X1 · Trend open, don't fade</option></select></label>
+        <label for="ps-why" style="grid-column:span 3">Why I passed (one line)<input id="ps-why" maxlength="140" placeholder="e.g. 8:30 CPI spike, no clean 5M shift"></label>
+      </div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn ghost" type="submit">Log pass</button><span class="status" id="psStatus"></span></div></form>
+      <p class="small muted" id="passSum" style="margin-top:8px"></p>
+      <div class="tbox" style="max-height:300px"><table id="t-passes"><thead><tr><th>Date</th><th>Time</th><th>Setup</th><th>Why</th><th>What price did</th><th></th></tr></thead><tbody></tbody></table></div>
     </div>
 
     <h2>Trade log</h2>
@@ -321,6 +356,78 @@ details.card summary{cursor:pointer}
       </form>
     </div>
   </section>
+  <!-- PATH TO LIVE -->
+  <section class="panel" id="path" hidden>
+    <h2>Where you are</h2>
+    <div class="card" id="stageHero"></div>
+    <div class="grid" style="margin-top:14px">
+      <div class="card"><h3>Gates</h3><p class="note small" id="gateLock"></p><div id="gateList"></div></div>
+      <div class="card"><h3>Size today, by account</h3><p class="note">1R is what you lose if the stop is hit. Each account's profile says what 1R is; size follows from the stop.</p>
+        <form onsubmit="return false"><div class="row"><label for="szStop">Stop (pts)<input type="number" id="szStop" step="0.25" min="1" value="27"></label></div></form>
+        <div class="tbox"><table id="t-size"><thead><tr><th>Account</th><th>Kind</th><th class="num">1R</th><th class="num">MNQ</th><th class="num">NQ</th><th>From</th></tr></thead><tbody></tbody></table></div>
+        <p class="note small">27 pts is the median stop of the indicator's setups over five years.</p></div>
+    </div>
+
+    <h2>Which setups qualify for live</h2>
+    <div class="card"><p class="note" id="qualNote"></p>
+      <div class="tbox"><table id="t-qual"><thead><tr><th>Setup</th><th class="num">Your trades</th><th class="num">Win %</th><th class="num">Avg R</th><th class="num">On plan</th><th class="num">Passes</th><th class="num">Study</th><th>Status</th></tr></thead><tbody></tbody></table></div></div>
+
+    <h2>Capital tracker</h2>
+    <div class="card" id="capHero"></div>
+    <div class="grid" style="margin-top:14px">
+      <div class="card"><h3>Record money moving</h3>
+        <form id="flowForm"><div class="row">
+          <label for="fl-date">Date<input type="date" id="fl-date"></label>
+          <label for="fl-kind">What<select id="fl-kind"><option value="payout">Payout received</option><option value="deposit">Deposit to live</option><option value="withdraw">Withdrawal from live</option></select></label>
+          <label for="fl-acct">Account<select id="fl-acct"></select></label>
+          <label for="fl-amt">Amount ($)<input type="number" id="fl-amt" step="0.01" min="0"></label>
+          <label for="fl-note" style="grid-column:span 2">Note<input id="fl-note" maxlength="120" placeholder="optional"></label>
+        </div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn ghost" type="submit">Record</button><span class="status" id="flStatus"></span></div></form>
+        <p class="note small">Payouts: the amount that reached you, after the firm's split. PRO payouts logged on the Accounts tab are counted automatically (at the PRO split), so don't record them twice.</p></div>
+      <div class="card"><h3>Money log</h3><div class="tbox" style="max-height:300px"><table id="t-flows"><thead><tr><th>Date</th><th>What</th><th>Account</th><th class="num">Amount</th><th></th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+
+    <h2>Simulator</h2>
+    <div class="card">
+      <p class="note">Same engine for both kinds of account. Prop: chance of reaching the target before the drawdown floor. Live: what the balance and the worst drawdown look like over the next stretch of trades at a given risk %.</p>
+      <form id="simForm">
+        <div class="row">
+          <label for="sim-acct">Fill from account<select id="sim-acct"></select></label>
+          <label for="sim-kind">Account kind<select id="sim-kind"><option value="eval">Prop evaluation</option><option value="funded">Prop funded</option><option value="live">Live</option></select></label>
+          <label for="sim-src">Trade outcomes<select id="sim-src"><option value="plan">Plan numbers</option><option value="mine">My logged trades</option></select></label>
+          <label for="sim-wr">Win rate (%)<input type="number" id="sim-wr" min="1" max="99" step="1" value="45"></label>
+          <label for="sim-rr">Average win (R)<input type="number" id="sim-rr" min="0.1" step="0.1" value="2"></label>
+          <label for="sim-tpw">Trades per week<input type="number" id="sim-tpw" min="1" step="1" value="4"></label>
+        </div>
+        <div class="row">
+          <label class="sim-prop" for="sim-risk">1R ($)<input type="number" id="sim-risk" min="1" step="1" value="160"></label>
+          <label class="sim-prop" id="sim-tgt-l" for="sim-tgt">Profit target ($)<input type="number" id="sim-tgt" min="1" step="1" value="3000"></label>
+          <label class="sim-prop" for="sim-dd">Trailing drawdown ($)<input type="number" id="sim-dd" min="1" step="1" value="2500"></label>
+          <label class="sim-prop" for="sim-wks">Weeks to allow<input type="number" id="sim-wks" min="1" step="1" value="12"></label>
+          <label class="sim-prop chk" for="sim-lock"><span>Floor stops at the start balance</span><input type="checkbox" id="sim-lock" checked></label>
+          <label class="sim-live" for="sim-bal" hidden>Live balance ($)<input type="number" id="sim-bal" min="100" step="1" value="5000"></label>
+          <label class="sim-live" for="sim-pct" hidden>Risk per trade (%)<input type="number" id="sim-pct" min="0.05" step="0.05" value="0.5"></label>
+          <label class="sim-live" for="sim-n" hidden>Trades<input type="number" id="sim-n" min="10" step="10" value="100"></label>
+          <label class="sim-live" for="sim-ddlim" hidden>Drawdown limit (%)<input type="number" id="sim-ddlim" min="1" step="1" value="15"></label>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" type="submit">Run</button><span class="status" id="simNote"></span></div>
+      </form>
+      <div id="simOut" style="margin-top:12px"></div>
+    </div>
+
+    <h2>Account profiles</h2>
+    <div class="card"><p class="note">One system, three kinds of account. The setups don't change; what 1R is does. Prop accounts use a fixed dollar 1R; your live account uses a % of its balance, and its balance comes from what you enter plus deposits and its trades.</p><div id="profList"></div></div>
+
+    <h2>Gate and split settings</h2>
+    <details class="card" id="gateCard"><summary><b>Your split and gates</b> <span class="muted small">— set once, lock, don't move</span></summary>
+      <form id="gateForm" style="margin-top:12px">
+        <div class="row" id="gateFields"></div>
+        <label class="chk" for="g-countPaper" style="margin-bottom:10px"><input type="checkbox" id="g-countPaper"> <span>Count paper trades toward the live gates</span></label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn ghost" type="submit" id="gateSave">Save</button><button class="btn ghost" type="button" id="gateLockBtn">Save and lock gates</button><span class="status" id="gateStatus"></span></div>
+        <p class="note small">The defaults are placeholders, not advice: the split, the risk levels and the gate levels are your decisions. Lock them once they're right; unlocking takes two clicks on purpose.</p>
+      </form>
+    </details>
+  </section>
 </div>
 
 <script>
@@ -332,12 +439,12 @@ let STUDY = null, NEWS_BY_DATE = {};
 /* ---------- tabs ---------- */
 function showTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
-  ['study', 'setups', 'news', 'exec', 'accounts'].forEach(id => { $('#' + id).hidden = id !== name; });
+  ['study', 'setups', 'news', 'exec', 'accounts', 'path'].forEach(id => { $('#' + id).hidden = id !== name; });
   try { localStorage.setItem('nqdesk-tab', name); } catch (e) {}
   redraw();
 }
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['study', 'setups', 'news', 'exec', 'accounts'].includes(h)) showTab(h); });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['study', 'setups', 'news', 'exec', 'accounts', 'path'].includes(h)) showTab(h); });
 
 /* ---------- bar chart ---------- */
 function legend(el, items) {
@@ -571,6 +678,7 @@ function renderAccounts() {
   drawEquity();
   renderImportAccts();
   if (PRO_READY) renderPro();
+  renderPath();
 }
 function drawEquity() {
   const el = $('#c-equity'); if (!el || $('#accounts').hidden) return; el.replaceChildren();
@@ -818,7 +926,7 @@ $('#acctForm').addEventListener('submit', async (ev) => {
 });
 $('#bkBtn').addEventListener('click', () => {
   const data = {version: '5.0', exportDate: new Date().toISOString().split('T')[0], accounts: ACCTS_RAW, bundles: BUNDLES, tags: TAGS,
-    meta: {sel: META.sel, nextId: META.nextId, nextBundleId: META.nextBundleId, nextTagId: META.nextTagId, nextTradeId: META.nextTradeId}, pro: {settings: PRO.settings, payouts: PRO.payouts}};
+    meta: {sel: META.sel, nextId: META.nextId, nextBundleId: META.nextBundleId, nextTagId: META.nextTagId, nextTradeId: META.nextTradeId}, pro: {settings: PRO.settings, payouts: PRO.payouts}, path: PATH};
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
   const lk = document.createElement('a'); lk.href = url; lk.download = 'ict-trading-backup-' + data.exportDate + '.json'; lk.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
@@ -830,6 +938,7 @@ $('#rsFile').addEventListener('change', (ev) => {
       const d = JSON.parse(r.result); if (!Array.isArray(d.accounts)) throw new Error('no accounts');
       ACCTS_RAW = d.accounts; BUNDLES = d.bundles || []; TAGS = d.tags || []; META = {...META, ...(d.meta || {})};
       if (d.pro) { PRO.settings = d.pro.settings || null; PRO.payouts = d.pro.payouts || []; await proSave(); }
+      if (d.path) { PATH = {settings: null, profiles: {}, flows: [], passes: [], ...d.path}; await pathSave(); }
       if (IDB) await saveStore(); project();
       $('#dbStatus').textContent = `Restored ${ACCTS_RAW.length} accounts and ${TRADES.length} trades from ${f.name}.`;
     } catch (e) { $('#dbStatus').textContent = `${f.name} isn't a backup from this page or the Account Dashboard.`; }
@@ -1140,6 +1249,7 @@ async function loadStore() {
   if (!a) { try { const bk = JSON.parse(localStorage.getItem('ict-bk') || 'null'); if (bk) { a = bk.a; m = bk.m; } } catch (e) {} }
   ACCTS_RAW = Array.isArray(a) ? a : []; META = m || {}; BUNDLES = META.bundles || []; TAGS = META.tags || [];
   await proLoad();
+  await pathLoad();
   project();
 }
 async function saveStore() {
@@ -1178,6 +1288,414 @@ async function connectDb() {
   window.addEventListener('focus', () => { if (IDB) loadStore(); });
 }
 
+
+/* ---------- Path to live: stages, gates, account profiles, capital tracker, simulator, passes ---------- */
+// Everything is measured in R so one system works on every account; each account's profile says what 1R is.
+// PATH is saved by PATH_STORE, defined per version (Claude database or this browser).
+let PATH = {settings: null, profiles: {}, flows: [], passes: []};
+const PATH_DEF = {live: 50, living: 25, tax: 25, liveMin: 11000, gLiveTrades: 30, gLivePlan: 90, gRaiseTrades: 50, gRaiseDD: 10,
+  gPauseDD: 15, gPauseOff: 3, liveRiskStart: 0.5, liveRiskStep: 0.25, liveRiskMax: 1, countPaper: false, locked: ''};
+const pathCfg = () => ({...PATH_DEF, ...(PATH.settings || {})});
+const PLAYBOOK = ['A', 'B1', 'B2', 'B3', 'B5'];
+const KIND_OF_TYPE = {'Prop eval': 'eval', 'Funded': 'funded', 'Live': 'live', 'Paper': 'paper'};
+const KIND_LABEL = {eval: 'Prop evaluation', funded: 'Prop funded', live: 'Your live account', paper: 'Paper'};
+const pEl = (parent, tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = text; if (parent) parent.append(n); return n; };
+const fmtR = v => v === null || v === undefined || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + 'R';
+const tKey = t => (t.date || '') + ' ' + (t.time || '00:00');
+
+function profileOf(a) {
+  const p = PATH.profiles[a.id] || {};
+  const kind = p.kind || KIND_OF_TYPE[a.type] || 'paper';
+  return {kind, riskUsd: kind === 'live' ? null : 160, riskPct: pathCfg().liveRiskStart, balance: null, balanceDate: '', ...p, kind};
+}
+const proAcctId = () => (typeof proCfg === 'function' ? proCfg().account : '');
+// Live balance = starting balance you entered + deposits - withdrawals + that account's trades since then.
+function liveBalance(a) {
+  const p = profileOf(a); if (typeof p.balance !== 'number') return null;
+  const since = p.balanceDate || '';
+  const tr = TRADES.filter(t => t.account === a.id && (t.date || '') >= since).reduce((x, t) => x + t.pnl, 0);
+  const fl = PATH.flows.filter(f => f.account === a.id && (f.date || '') >= since).reduce((x, f) => x + (f.kind === 'deposit' ? f.amount : f.kind === 'withdraw' ? -f.amount : 0), 0);
+  return p.balance + tr + fl;
+}
+// What 1R is on this account today.
+function riskFor(a) {
+  const p = profileOf(a);
+  if (p.kind === 'funded' && a.id === proAcctId() && typeof proState === 'function') { const S = proState(); if (S) return {usd: S.risk, why: 'PRO plan, from your cushion'}; }
+  if (p.kind === 'live') { const b = liveBalance(a); return b === null ? {usd: null, why: 'enter the live balance in Account profiles'} : {usd: b * p.riskPct / 100, why: `${p.riskPct}% of ${fmtUSD(b)}`}; }
+  return {usd: p.riskUsd || null, why: 'fixed, from the profile'};
+}
+// R for one trade: its own stop if logged, otherwise the account's 1R.
+function tradeR(t) {
+  const pv = (typeof PV !== 'undefined' && PV[t.sym]) || (t.sym === 'NQ' ? 20 : 2), q = parseInt(t.qty, 10) || 0;
+  let risk = typeof t.stop === 'number' && t.stop > 0 && q ? t.stop * q * pv : null;
+  if (!risk) { const a = ACCTS.find(x => x.id === t.account); risk = a ? riskFor(a).usd : null; }
+  return risk ? t.pnl / risk : null;
+}
+function countedTrades() {
+  const c = pathCfg();
+  return TRADES.filter(t => { const a = ACCTS.find(x => x.id === t.account); if (!a) return false; const k = profileOf(a).kind; return k !== 'paper' || c.countPaper; });
+}
+function studyRule(code) { return STUDY && STUDY.setups && (STUDY.setups.rules || []).find(r => r.code === code); }
+function passOutcome(p) {
+  const r = studyRule(p.setup), end = STUDY && STUDY.meta && STUDY.meta.span_15m ? STUDY.meta.span_15m[1] : '';
+  if (!r) return {txt: '—', cls: ''};
+  if (end && p.date > end) return {txt: 'Checked after the next refresh', cls: 'muted'};
+  if (!r.outcomes) return {txt: 'Checked after the next refresh', cls: 'muted'};
+  if (!(p.date in r.outcomes)) return {txt: `Not a ${p.setup} day by the study's rules`, cls: 'muted'};
+  const t = r.outcomes[p.date];
+  return t ? {txt: `Target reached at ${t}`, cls: 'pos', hit: true} : {txt: 'Target not reached', cls: 'neg', hit: false};
+}
+function qualRows() {
+  const c = pathCfg(), ts = countedTrades();
+  return PLAYBOOK.map(code => {
+    const mine = ts.filter(t => normSetup(t.setup) === code), Rs = mine.map(tradeR).filter(v => v !== null);
+    const n = mine.length, wins = mine.filter(t => t.pnl > 0).length, onPlan = mine.filter(t => t.plan !== 'no').length;
+    const avgR = Rs.length ? Rs.reduce((x, v) => x + v, 0) / Rs.length : null;
+    const planPct = n ? Math.round(100 * onPlan / n) : null;
+    const ps = PATH.passes.filter(p => p.setup === code), graded = ps.map(passOutcome).filter(o => o.hit !== undefined);
+    const r = studyRule(code);
+    let status, ok = false;
+    if (n < c.gLiveTrades) status = `Need ${c.gLiveTrades - n} more trade${c.gLiveTrades - n === 1 ? '' : 's'}`;
+    else if (avgR === null || avgR <= 0) status = 'Average R not positive';
+    else if (planPct < c.gLivePlan) status = `On plan ${planPct}%, gate is ${c.gLivePlan}%`;
+    else { status = 'Qualifies for live'; ok = true; }
+    return {code, n, win: n ? Math.round(100 * wins / n) : null, avgR, planPct, passes: ps.length, passHit: graded.filter(o => o.hit).length, passGraded: graded.length,
+      study: r ? r.first_half : null, ok, status};
+  });
+}
+function liveState() {
+  const c = pathCfg(), live = ACCTS.filter(a => profileOf(a).kind === 'live');
+  const a = live.find(x => typeof profileOf(x).balance === 'number') || live[0] || null;
+  if (!a) return {a: null};
+  const p = profileOf(a), bal = liveBalance(a);
+  const ts = TRADES.filter(t => t.account === a.id && (t.date || '') >= (p.balanceDate || '')).sort((x, y) => tKey(x).localeCompare(tKey(y)));
+  let run = typeof p.balance === 'number' ? p.balance : 0, peak = run, dd = 0;
+  const flows = PATH.flows.filter(f => f.account === a.id && (f.date || '') >= (p.balanceDate || ''));
+  const ev = [...ts.map(t => ({k: tKey(t), v: t.pnl, t: 1})), ...flows.map(f => ({k: f.date + ' ~', v: f.kind === 'deposit' ? f.amount : f.kind === 'withdraw' ? -f.amount : 0, t: 0}))].sort((x, y) => x.k.localeCompare(y.k));
+  ev.forEach(e => { run += e.v; if (!e.t) { peak = Math.max(peak, run); return; } peak = Math.max(peak, run); dd = Math.max(dd, peak > 0 ? 100 * (peak - run) / peak : 0); });
+  const ddNow = peak > 0 ? 100 * (peak - run) / peak : 0;
+  const atSize = p.sizeSince ? ts.filter(t => t.date >= p.sizeSince) : ts;
+  const last10 = ts.slice(-10), last20 = ts.slice(-20);
+  return {a, p, bal, ts, ddNow, ddMax: dd, atSize, offLast10: last10.filter(t => t.plan === 'no').length, offLast20: last20.filter(t => t.plan === 'no').length};
+}
+function stageInfo() {
+  const c = pathCfg(), Q = qualRows(), L = liveState(), q = Q.filter(r => r.ok);
+  const paused = L.a && (L.ddNow >= c.gPauseDD || L.offLast10 >= c.gPauseOff);
+  const g2 = [
+    {ok: q.length > 0, txt: q.length ? `Qualified for live: ${q.map(r => r.code).join(', ')}` : `No setup qualified yet (needs ${c.gLiveTrades} trades, positive R, ${c.gLivePlan}% on plan)`},
+    {ok: !!L.a, txt: L.a ? `Live account: ${L.a.name}` : 'No account set as "Your live account" in Account profiles'},
+    {ok: L.bal !== null && L.bal !== undefined && L.bal >= c.liveMin, txt: L.bal === null || L.bal === undefined ? `Live balance not entered (gate ${fmtUSD(c.liveMin)})` : `Live balance ${fmtUSD(L.bal)} of the ${fmtUSD(c.liveMin)} gate`}
+  ];
+  const nextPct = L.a ? Math.min(c.liveRiskMax, Math.round((L.p.riskPct + c.liveRiskStep) * 100) / 100) : null;
+  const g3 = L.a ? [
+    {ok: L.atSize.length >= c.gRaiseTrades, txt: `${L.atSize.length} of ${c.gRaiseTrades} live trades at ${L.p.riskPct}% risk`},
+    {ok: L.offLast20 === 0 && L.atSize.length > 0, txt: L.atSize.length ? `${L.offLast20} off-plan in the last 20 live trades (gate: none)` : 'No live trades yet'},
+    {ok: L.ddNow < c.gRaiseDD && L.atSize.length > 0, txt: `Live drawdown from peak ${L.ddNow.toFixed(1)}% (gate: under ${c.gRaiseDD}%)`},
+    {ok: L.p.riskPct < c.liveRiskMax, txt: L.p.riskPct < c.liveRiskMax ? `Next step: ${nextPct}% per trade (cap ${c.liveRiskMax}%)` : `At the ${c.liveRiskMax}% cap`}
+  ] : [];
+  const pause = L.a ? [
+    {bad: L.ddNow >= c.gPauseDD, txt: `Live drawdown ${L.ddNow.toFixed(1)}% (pause at ${c.gPauseDD}%)`},
+    {bad: L.offLast10 >= c.gPauseOff, txt: `${L.offLast10} off-plan in the last 10 live trades (pause at ${c.gPauseOff})`}
+  ] : [];
+  const s2 = g2.every(g => g.ok), raised = L.a && L.p.riskPct > c.liveRiskStart;
+  const stage = !s2 ? 1 : raised ? 3 : 2;
+  return {stage, paused, g2, g3, pause, s2, g3ok: g3.length && g3.every(g => g.ok), nextPct, Q, L, c};
+}
+
+const STAGES = [
+  {n: 1, name: 'Prop for cash flow and proof', plain: 'Trade the frozen five on prop accounts. Log every trade and every pass. Payouts are split by your rule.'},
+  {n: 2, name: 'Live account starts small', plain: 'Payouts fund the live account. Trade only setups that qualified, at the starting risk.'},
+  {n: 3, name: 'Scale the live account', plain: 'Raise live risk one step at a time, only when the gates say so. Prop becomes optional.'}
+];
+
+function renderPath() {
+  const root = $('#path'); if (!root) return;
+  const S = stageInfo(), c = S.c;
+  // hero
+  const hero = $('#stageHero'); hero.replaceChildren();
+  const row = pEl(hero, 'div', 'stages');
+  STAGES.forEach(st => {
+    const b = pEl(row, 'div', 'stage' + (st.n === S.stage ? ' on' : st.n < S.stage ? ' done' : ''));
+    pEl(b, 'div', 'small muted', 'Stage ' + st.n + (st.n === S.stage ? ' · you are here' : st.n < S.stage ? ' · done' : ''));
+    pEl(b, 'b', '', st.name); pEl(b, 'p', 'small', st.plain);
+  });
+  const msg = pEl(hero, 'p', 'note');
+  if (S.paused) { msg.className = 'note neg'; msg.textContent = 'Paused: a pause gate tripped on the live account. Back to prop-only until it clears (see Gates).'; }
+  else if (S.stage === 1) msg.textContent = S.s2 ? '' : `To reach Stage 2: ${S.g2.filter(g => !g.ok).map(g => g.txt.charAt(0).toLowerCase() + g.txt.slice(1)).join('; ')}.`;
+  else if (S.g3ok) msg.textContent = `Raise gate met: you may move live risk to ${S.nextPct}% per trade. Change it in Account profiles; the trade count restarts at the new size.`;
+  else msg.textContent = S.stage === 2 ? 'Stage 2: keep live size at the starting risk until the raise gates are all met.' : 'Stage 3: next raise when every raise gate is met again at this size.';
+  // gates
+  const gl = $('#gateList'); gl.replaceChildren();
+  const block = (title, items, badMode) => {
+    pEl(gl, 'div', 'small muted gate-h', title);
+    const ul = pEl(gl, 'ul', 'rules gates');
+    if (!items.length) pEl(ul, 'li', 'muted', 'Appears once a live account is set up.');
+    items.forEach(g => { const ok = badMode ? !g.bad : g.ok; const li = pEl(ul, 'li', ok ? 'g-ok' : 'g-no'); pEl(li, 'span', 'gmark', ok ? '✓' : badMode ? '!' : '·'); li.append(' ' + g.txt); });
+  };
+  block('Into Stage 2 (live starts)', S.g2);
+  block('Raise live risk one step', S.g3);
+  block('Pause live, back to prop-only', S.pause, true);
+  $('#gateLock').textContent = c.locked ? `Gates locked on ${c.locked}. Changing them needs an unlock, on purpose.` : 'Gates are not locked yet. Set them in Gate and split settings, then lock them.';
+  // qualification
+  fillTable('#t-qual', S.Q, r => [[setupLabel(r.code)], [r.n, 'num'], [r.win === null ? null : r.win + '%', 'num'], [fmtR(r.avgR), 'num ' + (r.avgR > 0 ? 'pos' : r.avgR < 0 ? 'neg' : '')],
+    [r.planPct === null ? null : r.planPct + '%', 'num'], [r.passes ? `${r.passes}${r.passGraded ? ` · ${r.passHit} of ${r.passGraded} hit` : ''}` : '0', 'num'], [r.study === null ? null : r.study + '%', 'num'],
+    [pill(r.status, r.ok ? 'bull' : r.n >= c.gLiveTrades ? 'bear' : '')]]);
+  $('#qualNote').textContent = `Counts trades on ${c.countPaper ? 'every account, paper included' : 'prop and live accounts (paper left out)'}. R uses each trade's own stop when logged, otherwise the account's 1R. Study = how often the setup reached its target in the unseen years (Dec 2021–Aug 2025).`;
+  renderSizes(); renderCapital(S); renderProfiles(); renderPasses(); renderGateForm(); sizeHint(); renderSimAccts();
+}
+
+function renderSizes() {
+  const stop = parseFloat($('#szStop').value) || 27;
+  const rows = ACCTS.filter(a => profileOf(a).kind !== 'paper').map(a => { const r = riskFor(a); return {a, r, mnq: r.usd ? Math.floor(r.usd / (stop * 2)) : null, nq: r.usd ? Math.floor(r.usd / (stop * 20)) : null}; });
+  fillTable('#t-size', rows, x => [[x.a.name], [KIND_LABEL[profileOf(x.a).kind]], [x.r.usd ? fmtUSD(x.r.usd) : null, 'num'], [x.mnq === null ? null : x.mnq < 1 ? '0 (too small)' : x.mnq + ' MNQ', 'num'], [x.nq === null ? null : x.nq + ' NQ', 'num'], [x.r.why, 'small muted']]);
+}
+$('#szStop') && $('#szStop').addEventListener('input', renderSizes);
+// on the trade form: the size the account's profile allows at the stop you typed
+function sizeHint() {
+  const h = $('#sizeHint'); if (!h) return;
+  const a = ACCTS.find(x => x.id === $('#f-acct').value); if (!a) { h.textContent = ''; return; }
+  const r = riskFor(a), stop = parseFloat($('#f-stop').value) || 0;
+  if (!r.usd) { h.textContent = `${a.name}: 1R not set (${r.why}).`; return; }
+  const n = stop > 0 ? Math.floor(r.usd / (stop * 2)) : null;
+  h.textContent = `${a.name} · 1R = ${fmtUSD(r.usd)} (${r.why})` + (n === null ? ' · type the stop to see the size' : ` · plan size at a ${stop}-pt stop: ${n < 1 ? 'too small for 1 MNQ, skip or tighten' : n + ' MNQ'}`);
+}
+['#f-acct', '#f-stop'].forEach(s => $(s) && $(s).addEventListener('input', sizeHint));
+$('#f-acct') && $('#f-acct').addEventListener('change', sizeHint);
+
+/* capital tracker */
+function capitalNumbers() {
+  const c = pathCfg();
+  const own = PATH.flows.filter(f => f.kind === 'payout').map(f => ({date: f.date, account: f.account, amount: f.amount, src: 'log'}));
+  const split = typeof proCfg === 'function' ? proCfg().split : 0.8;
+  const pro = (PRO && PRO.payouts ? PRO.payouts : []).map(p => ({date: p.date, account: p.account, amount: Math.round(p.amount * split * 100) / 100, src: 'pro'}));
+  const pays = [...own, ...pro].sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+  const recv = pays.reduce((x, p) => x + p.amount, 0);
+  const dep = PATH.flows.filter(f => f.kind === 'deposit').reduce((x, f) => x + f.amount, 0);
+  const wd = PATH.flows.filter(f => f.kind === 'withdraw').reduce((x, f) => x + f.amount, 0);
+  const toLive = recv * c.live / 100;
+  return {pays, recv, dep, wd, toLive, living: recv * c.living / 100, tax: recv * c.tax / 100, owe: Math.max(0, toLive - dep)};
+}
+function renderCapital(S) {
+  const c = S.c, K = capitalNumbers(), box = $('#capHero'); box.replaceChildren();
+  const g = pEl(box, 'div', 'kpis');
+  const kpi = (lab, v, sub, cls) => { const d = pEl(g, 'div', 'kpi'); pEl(d, 'div', 'small muted', lab); pEl(d, 'div', 'num kv ' + (cls || ''), v); if (sub) pEl(d, 'div', 'small muted', sub); };
+  kpi('Payouts received', fmtUSD(K.recv), `${K.pays.length} payout${K.pays.length === 1 ? '' : 's'}, after the firm's split`);
+  kpi(`To live (${c.live}%)`, fmtUSD(K.toLive), K.owe > 0 ? `${fmtUSD(K.owe)} still to move` : `${fmtUSD(K.dep)} moved`, K.owe > 0 ? 'warn' : '');
+  kpi(`Living (${c.living}%)`, fmtUSD(K.living));
+  kpi(`Tax set-aside (${c.tax}%)`, fmtUSD(K.tax));
+  const L = S.L;
+  kpi('Live balance', L.a ? (L.bal === null ? 'not entered' : fmtUSD(L.bal)) : 'no live account', L.a && L.bal !== null ? `${Math.min(100, Math.round(100 * L.bal / c.liveMin))}% of the ${fmtUSD(c.liveMin)} Stage 2 gate` : '');
+  const bar = pEl(box, 'div', 'bar'); const sp = pEl(bar, 'span'); sp.style.width = (L.a && L.bal ? Math.min(100, 100 * L.bal / c.liveMin) : 0) + '%'; sp.style.background = 'var(--bull)';
+  if (K.owe > 0) pEl(box, 'p', 'note', `Your split says ${fmtUSD(K.owe)} of payouts should be in the live account and isn't yet. When you move it, record it below as "Deposit to live".`);
+  // money log
+  const rows = [...K.pays.filter(p => p.src === 'pro').map(p => ({date: p.date, kind: 'payout', account: p.account, amount: p.amount, pro: true})), ...PATH.flows].sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+  const tb = $('#t-flows tbody'); tb.replaceChildren();
+  if (!rows.length) { const tr = pEl(tb, 'tr'); const td = pEl(tr, 'td', 'muted', 'Nothing recorded yet. PRO payouts logged on the Accounts tab appear here by themselves.'); td.colSpan = 5; }
+  rows.forEach(f => {
+    const tr = pEl(tb, 'tr');
+    pEl(tr, 'td', '', f.date); pEl(tr, 'td', '', f.kind === 'payout' ? 'Payout received' : f.kind === 'deposit' ? 'Deposit to live' : 'Withdrawal from live');
+    pEl(tr, 'td', '', acctName(f.account) + (f.pro ? ' (PRO log)' : '')); pEl(tr, 'td', 'num ' + (f.kind === 'withdraw' ? 'neg' : 'pos'), fmtUSD(f.amount));
+    const td = pEl(tr, 'td');
+    if (!f.pro && canWrite) td.append(armedDelete(() => PATH_STORE.delFlow(f)));
+  });
+  const fa = $('#fl-acct'), keep = fa.value; fa.replaceChildren(...ACCTS.map(a => new Option(a.name, a.id))); if (keep) fa.value = keep; flowAcctDefault();
+}
+function armedDelete(fn) {
+  const del = document.createElement('button'); del.className = 'btn ghost small'; del.type = 'button'; del.textContent = 'Delete';
+  del.addEventListener('click', async () => { if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Confirm'; setTimeout(() => { del.dataset.armed = ''; del.textContent = 'Delete'; }, 3000); return; } del.disabled = true; try { await fn(); } catch (e) { del.disabled = false; } });
+  return del;
+}
+function flowAcctDefault() {
+  const k = $('#fl-kind').value, fa = $('#fl-acct'), cur = ACCTS.find(a => a.id === fa.value), want = k === 'payout' ? ['eval', 'funded'] : ['live'];
+  if (cur && want.includes(profileOf(cur).kind)) return;
+  const a = ACCTS.find(x => want.includes(profileOf(x).kind)); if (a) fa.value = a.id;
+}
+$('#fl-kind') && $('#fl-kind').addEventListener('change', flowAcctDefault);
+$('#fl-date') && ($('#fl-date').value = nyToday());
+$('#flowForm') && $('#flowForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const amt = parseFloat($('#fl-amt').value);
+  if (!(amt > 0)) { $('#flStatus').textContent = 'Enter the amount.'; return; }
+  const f = {date: $('#fl-date').value || nyToday(), kind: $('#fl-kind').value, account: $('#fl-acct').value, amount: Math.round(amt * 100) / 100, note: $('#fl-note').value.trim(), created: new Date().toISOString()};
+  try { await PATH_STORE.addFlow(f); $('#flStatus').textContent = `Recorded ${fmtUSD(f.amount)}.`; $('#fl-amt').value = ''; $('#fl-note').value = ''; }
+  catch (e) { $('#flStatus').textContent = 'Could not save. Try again.'; }
+});
+
+/* account profiles */
+function renderProfiles() {
+  const box = $('#profList'); if (!box) return;
+  if (box.contains(document.activeElement)) return; // don't redraw while typing
+  box.replaceChildren();
+  if (!ACCTS.length) { pEl(box, 'div', 'empty', 'Add an account on the Accounts tab first.'); return; }
+  ACCTS.forEach(a => {
+    const p = profileOf(a), f = pEl(box, 'form', 'prof');
+    pEl(f, 'div', 'prof-name', a.name);
+    const row = pEl(f, 'div', 'row');
+    const lab = (t, input) => { const l = pEl(row, 'label', '', t); l.append(input); return l; };
+    const kind = document.createElement('select'); Object.entries(KIND_LABEL).forEach(([k, v]) => kind.append(new Option(v, k))); kind.value = p.kind; lab('Kind', kind);
+    const usd = document.createElement('input'); usd.type = 'number'; usd.step = '1'; usd.min = '0'; usd.value = p.riskUsd ?? ''; const lUsd = lab('1R ($)', usd);
+    const pct = document.createElement('input'); pct.type = 'number'; pct.step = '0.05'; pct.min = '0'; pct.max = '5'; pct.value = p.riskPct; const lPct = lab('Risk per trade (%)', pct);
+    const bal = document.createElement('input'); bal.type = 'number'; bal.step = '1'; bal.min = '0'; bal.value = p.balance ?? ''; bal.placeholder = "e.g. 11000"; const lBal = lab('Balance ($)', bal);
+    const bd = document.createElement('input'); bd.type = 'date'; bd.value = p.balanceDate || ''; const lBd = lab('Balance as of', bd);
+    const isPro = a.id === proAcctId();
+    const sync = () => { const live = kind.value === 'live'; lUsd.hidden = live || (kind.value === 'funded' && isPro); lPct.hidden = !live; lBal.hidden = !live; lBd.hidden = !live; };
+    kind.addEventListener('change', sync); sync();
+    const foot = pEl(f, 'div', 'prof-foot');
+    const btn = pEl(foot, 'button', 'btn ghost small', 'Save profile'); btn.type = 'submit';
+    const st = pEl(foot, 'span', 'status small');
+    pEl(foot, 'span', 'small muted', isPro && p.kind === 'funded' ? 'PRO account: 1R follows the PRO plan (cushion-based).' : p.kind === 'live' ? 'Trades on this account dated on or after "Balance as of" move the balance.' : '');
+    if (!canWrite) btn.hidden = true;
+    f.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const np = {kind: kind.value, riskUsd: parseFloat(usd.value) || null, riskPct: parseFloat(pct.value) || pathCfg().liveRiskStart,
+        balance: bal.value === '' ? null : parseFloat(bal.value), balanceDate: bd.value || '', sizeSince: p.sizeSince || '', updated: new Date().toISOString()};
+      if (np.kind === 'live' && np.riskPct > pathCfg().liveRiskMax) { st.textContent = `Above your ${pathCfg().liveRiskMax}% cap.`; return; }
+      if (np.kind === 'live' && np.riskPct !== p.riskPct) np.sizeSince = nyToday(); // a new size restarts the raise-gate count
+      try { await PATH_STORE.saveProfile(a.id, np); st.textContent = 'Saved.'; } catch (e) { st.textContent = 'Could not save.'; }
+    });
+  });
+}
+
+/* gate + split settings */
+const GATE_FIELDS = [['live', 'To live (%)'], ['living', 'Living (%)'], ['tax', 'Tax set-aside (%)'], ['liveMin', 'Live balance to start Stage 2 ($)'],
+  ['gLiveTrades', 'Trades on a setup before live'], ['gLivePlan', 'On-plan % before live'], ['liveRiskStart', 'Starting live risk (%)'], ['liveRiskStep', 'Raise step (%)'],
+  ['liveRiskMax', 'Live risk cap (%)'], ['gRaiseTrades', 'Live trades at a size before raising'], ['gRaiseDD', 'Max live drawdown to raise (%)'], ['gPauseDD', 'Pause live at drawdown (%)'], ['gPauseOff', 'Pause at off-plan trades in last 10']];
+function renderGateForm() {
+  const f = $('#gateForm'); if (!f || f.contains(document.activeElement)) return;
+  const c = pathCfg(), row = $('#gateFields'); row.replaceChildren();
+  GATE_FIELDS.forEach(([k, t]) => { const l = pEl(row, 'label', '', t); const i = document.createElement('input'); i.type = 'number'; i.step = 'any'; i.min = '0'; i.id = 'g-' + k; i.value = c[k]; i.disabled = !!c.locked; l.append(i); });
+  $('#g-countPaper').checked = !!c.countPaper; $('#g-countPaper').disabled = !!c.locked;
+  $('#gateSave').hidden = !!c.locked || !canWrite; $('#gateLockBtn').hidden = !canWrite;
+  $('#gateLockBtn').textContent = c.locked ? 'Unlock gates' : 'Save and lock gates';
+}
+async function saveGates(lock) {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // let the form redraw (it skips while focused)
+  const c = pathCfg(), s = {...c};
+  GATE_FIELDS.forEach(([k]) => { const v = parseFloat($('#g-' + k).value); if (!isNaN(v)) s[k] = v; });
+  s.countPaper = $('#g-countPaper').checked;
+  if (Math.round(s.live + s.living + s.tax) !== 100) { $('#gateStatus').textContent = `The split adds to ${s.live + s.living + s.tax}%, not 100%.`; return; }
+  if (lock !== undefined) s.locked = lock ? nyToday() : '';
+  s.updated = new Date().toISOString();
+  try { await PATH_STORE.saveSettings(s); $('#gateStatus').textContent = lock ? 'Saved and locked.' : lock === false ? 'Unlocked. Change what you need and lock again.' : 'Saved.'; } catch (e) { $('#gateStatus').textContent = 'Could not save.'; }
+}
+$('#gateForm') && $('#gateForm').addEventListener('submit', ev => { ev.preventDefault(); saveGates(); });
+$('#gateLockBtn') && $('#gateLockBtn').addEventListener('click', () => {
+  const b = $('#gateLockBtn'), c = pathCfg();
+  if (!c.locked) { saveGates(true); return; }
+  if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Sure? Gates exist so you don\'t move them mid-drawdown. Click again'; setTimeout(() => { b.dataset.armed = ''; renderGateForm(); }, 5000); return; }
+  b.dataset.armed = ''; saveGates(false);
+});
+
+/* passes: "saw it, passed" with one line why */
+function renderPasses() {
+  const tb = $('#t-passes tbody'); if (!tb) return; tb.replaceChildren();
+  const ps = [...PATH.passes].sort((x, y) => ((y.date || '') + (y.time || '')).localeCompare((x.date || '') + (x.time || '')));
+  if (!ps.length) { const tr = pEl(tb, 'tr'); const td = pEl(tr, 'td', 'muted', 'No passes logged yet.'); td.colSpan = 6; }
+  ps.forEach(p => {
+    const tr = pEl(tb, 'tr'), o = passOutcome(p);
+    pEl(tr, 'td', '', p.date); pEl(tr, 'td', 'mono', p.time || '—'); pEl(tr, 'td', '', setupLabel(p.setup));
+    const w = pEl(tr, 'td', '', p.why); w.style.whiteSpace = 'normal'; w.style.minWidth = '220px';
+    pEl(tr, 'td', o.cls, o.txt);
+    const td = pEl(tr, 'td'); if (canWrite) td.append(armedDelete(() => PATH_STORE.delPass(p)));
+  });
+  const n = ps.length, g = ps.map(passOutcome).filter(o => o.hit !== undefined), h = g.filter(o => o.hit).length;
+  $('#passSum').textContent = n ? `${n} pass${n === 1 ? '' : 'es'} logged` + (g.length ? ` · on ${h} of ${g.length} checked, the target was still reached` : '') + '.' : '';
+}
+$('#ps-date') && ($('#ps-date').value = nyToday());
+$('#passForm') && $('#passForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const p = {date: $('#ps-date').value || nyToday(), time: $('#ps-time').value || '', setup: $('#ps-setup').value, account: $('#f-acct').value || '', why: $('#ps-why').value.trim(), created: new Date().toISOString()};
+  if (!p.setup) { $('#psStatus').textContent = 'Choose the setup you saw.'; return; }
+  if (!p.why) { $('#psStatus').textContent = 'Add one line on why you passed.'; return; }
+  try { await PATH_STORE.addPass(p); $('#psStatus').textContent = `Logged: passed on ${p.setup}.`; $('#ps-why').value = ''; $('#ps-time').value = ''; }
+  catch (e) { $('#psStatus').textContent = 'Could not save. Try again.'; }
+});
+// from the trade form: "I passed on this one" carries the date, time and setup over
+$('#passInstead') && $('#passInstead').addEventListener('click', () => {
+  $('#ps-date').value = $('#f-date').value || nyToday(); $('#ps-time').value = $('#f-time').value || '';
+  const s = $('#f-setup').value; if (s) $('#ps-setup').value = s;
+  $('#passCard').scrollIntoView({behavior: 'smooth', block: 'start'}); setTimeout(() => $('#ps-why').focus(), 350);
+});
+
+/* simulator: prop (pass / bust) and live (drawdown over N trades) */
+function simOutcomes() {
+  if ($('#sim-src').value === 'mine') {
+    const Rs = countedTrades().filter(t => PLAYBOOK.includes(normSetup(t.setup))).map(tradeR).filter(v => v !== null && isFinite(v));
+    if (Rs.length >= 20) return {draw: () => Rs[Math.floor(Math.random() * Rs.length)], label: `your ${Rs.length} logged playbook trades, drawn at random`};
+    $('#sim-src').value = 'plan';
+    $('#simNote').textContent = `Only ${Rs.length} of your playbook trades have an R yet; 20 are needed, so this run uses the plan numbers.`;
+  }
+  const wr = (parseFloat($('#sim-wr').value) || 45) / 100, rr = parseFloat($('#sim-rr').value) || 2;
+  return {draw: () => Math.random() < wr ? rr : -1, label: `${Math.round(wr * 100)}% wins at ${rr}R, losses −1R`};
+}
+const quant = (a, q) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : null; };
+function runSim() {
+  $('#simNote').textContent = '';
+  const kind = $('#sim-kind').value, O = simOutcomes(), runs = 4000, out = $('#simOut'); out.replaceChildren();
+  const tpw = Math.max(1, parseFloat($('#sim-tpw').value) || 4);
+  const res = pEl(out, 'div', 'kpis');
+  const kpi = (lab, v, sub, cls) => { const d = pEl(res, 'div', 'kpi'); pEl(d, 'div', 'small muted', lab); pEl(d, 'div', 'num kv ' + (cls || ''), v); if (sub) pEl(d, 'div', 'small muted', sub); };
+  if (kind === 'live') {
+    const bal0 = parseFloat($('#sim-bal').value) || 5000, pct = (parseFloat($('#sim-pct').value) || 0.5) / 100, N = Math.max(10, parseInt($('#sim-n').value, 10) || 100), lim = parseFloat($('#sim-ddlim').value) || 15;
+    const ends = [], dds = []; let over = 0;
+    for (let r = 0; r < runs; r++) {
+      let b = bal0, pk = b, dd = 0;
+      for (let i = 0; i < N; i++) { b += b * pct * O.draw(); pk = Math.max(pk, b); dd = Math.max(dd, 100 * (pk - b) / pk); }
+      ends.push(b); dds.push(dd); if (dd >= lim) over++;
+    }
+    kpi('Median balance after ' + N + ' trades', fmtUSD(quant(ends, 0.5)), `1 in 10 runs ended under ${fmtUSD(quant(ends, 0.1))}`);
+    kpi('Typical worst drawdown', quant(dds, 0.5).toFixed(1) + '%', `1 in 20 runs saw ${quant(dds, 0.95).toFixed(1)}% or worse`);
+    kpi(`Chance of hitting −${lim}%`, Math.round(100 * over / runs) + '%', 'your pause gate', over / runs > 0.2 ? 'neg' : '');
+    kpi('Time', `~${Math.round(N / tpw)} weeks`, `at ${tpw} trades a week`);
+  } else {
+    const R = parseFloat($('#sim-risk').value) || 160, tgt = parseFloat($('#sim-tgt').value) || 3000, dd = parseFloat($('#sim-dd').value) || 2000, lock = $('#sim-lock').checked, maxT = Math.round(tpw * (parseFloat($('#sim-wks').value) || 12));
+    let pass = 0, bust = 0; const tPass = [];
+    for (let r = 0; r < runs; r++) {
+      let b = 0, pk = 0, done = false;
+      for (let i = 1; i <= maxT; i++) {
+        b += R * O.draw(); pk = Math.max(pk, b);
+        const floor = lock ? Math.min(0, pk - dd) : pk - dd;
+        if (b <= floor) { bust++; done = true; break; }
+        if (b >= tgt) { pass++; tPass.push(i); done = true; break; }
+      }
+    }
+    const word = kind === 'eval' ? 'Pass the evaluation' : 'Reach the target';
+    kpi(word, Math.round(100 * pass / runs) + '%', `within ${Math.round(maxT / tpw)} weeks`, pass / runs >= 0.5 ? 'pos' : '');
+    kpi('Lose the account', Math.round(100 * bust / runs) + '%', 'drawdown floor touched first', bust / runs > 0.3 ? 'neg' : '');
+    kpi('Still going', Math.round(100 * (runs - pass - bust) / runs) + '%', 'neither, by the end');
+    kpi('Typical time to target', tPass.length ? `${quant(tPass, 0.5)} trades` : '—', tPass.length ? `~${Math.ceil(quant(tPass, 0.5) / tpw)} weeks; target is ${(tgt / R).toFixed(1)}R, room is ${(dd / R).toFixed(1)}R` : '');
+  }
+  pEl(out, 'p', 'note small', `${runs.toLocaleString()} simulated runs using ${O.label}. A guide to sizing, not a forecast.`);
+}
+function simKindSync() { const live = $('#sim-kind').value === 'live'; document.querySelectorAll('.sim-prop').forEach(e => { e.hidden = live; }); document.querySelectorAll('.sim-live').forEach(e => { e.hidden = !live; }); $('#sim-tgt-l').firstChild.textContent = $('#sim-kind').value === 'eval' ? 'Profit target ($)' : 'Target ($)'; }
+function simFill() {
+  const a = ACCTS.find(x => x.id === $('#sim-acct').value); if (!a) return;
+  const p = profileOf(a), r = riskFor(a);
+  $('#sim-kind').value = p.kind === 'paper' ? 'eval' : p.kind;
+  if (p.kind === 'live') { const b = liveBalance(a); if (b !== null) $('#sim-bal').value = Math.round(b); $('#sim-pct').value = p.riskPct; $('#sim-ddlim').value = pathCfg().gPauseDD; }
+  else { if (r.usd) $('#sim-risk').value = Math.round(r.usd); if (a.dd) $('#sim-dd').value = a.dd; if (a.target) $('#sim-tgt').value = a.target; if (p.kind === 'funded' && !a.target) $('#sim-tgt').value = 2000; }
+  simKindSync();
+}
+function renderSimAccts() { const s = $('#sim-acct'); if (!s) return; const keep = s.value; s.replaceChildren(new Option('— type numbers yourself —', ''), ...ACCTS.map(a => new Option(a.name, a.id))); s.value = keep; }
+$('#sim-kind') && $('#sim-kind').addEventListener('change', simKindSync);
+$('#sim-acct') && $('#sim-acct').addEventListener('change', simFill);
+$('#simForm') && $('#simForm').addEventListener('submit', ev => { ev.preventDefault(); runSim(); });
+$('#sim-kind') && simKindSync();
+
+// PRO settings or payouts change 1R and the capital numbers
+const _renderProBase = renderPro; renderPro = function () { _renderProBase(); renderPath(); };
+// Path data gets its own key in the shared store, like the PRO plan, so the Account Dashboard's saves never overwrite it.
+async function pathLoad() { let v = null; try { if (IDB) v = await idbGet('path'); } catch (e) {} if (!v) { try { v = JSON.parse(localStorage.getItem('nqdesk-path') || 'null'); } catch (e) {} } PATH = {settings: null, profiles: {}, flows: [], passes: [], ...(v || {})}; }
+async function pathSave() { if (IDB) await idbSet('path', PATH); try { localStorage.setItem('nqdesk-path', JSON.stringify(PATH)); } catch (e) {} renderPath(); }
+const PATH_STORE = {
+  async saveSettings(s) { PATH.settings = s; await pathSave(); },
+  async saveProfile(id, p) { PATH.profiles = {...PATH.profiles, [id]: p}; await pathSave(); },
+  async addFlow(f) { PATH.flows = [...PATH.flows, {...f, id: 'f' + Date.now()}]; await pathSave(); },
+  async delFlow(f) { PATH.flows = PATH.flows.filter(x => x.id !== f.id); await pathSave(); },
+  async addPass(p) { PATH.passes = [...PATH.passes, {...p, id: 'x' + Date.now()}]; await pathSave(); },
+  async delPass(p) { PATH.passes = PATH.passes.filter(x => x.id !== p.id); await pathSave(); }
+};
+
 function redraw() { drawStudy(); drawEquity(); if ($('#proWrap') && !$('#proWrap').hidden) drawPace(); }
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(redraw, 150); });
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw); } catch (e) {}
@@ -1185,7 +1703,7 @@ new MutationObserver(redraw).observe(document.documentElement, {attributes: true
 
 (async () => {
   let start = 'study'; try { const s = localStorage.getItem('nqdesk-tab'); if (s && $('#' + s)) start = s; } catch (e) {}
-  if (/^#(study|setups|news|exec|accounts)$/.test(location.hash)) start = location.hash.slice(1);
+  if (/^#(study|setups|news|exec|accounts|path)$/.test(location.hash)) start = location.hash.slice(1);
   try {
     const r = await fetch('study.json', {cache: 'no-store'});
     STUDY = await r.json(); renderStudyStatic();
