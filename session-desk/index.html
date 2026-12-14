@@ -345,12 +345,12 @@ label.chk{flex-direction:row!important;align-items:center;gap:8px}
     <div class="card">
       <form id="acctForm">
         <div class="row">
-          <label for="a-name">Name<input id="a-name" required placeholder="Eval #2 — Prop Firm"></label>
+          <label for="a-name">Name<input id="a-name" required placeholder="TPT 50K eval #2"></label>
           <label for="a-type">Type<select id="a-type"><option value="eval">Prop eval</option><option value="funded">Funded</option><option value="paper">Paper</option><option value="live">Live</option></select></label>
           <label for="a-start">Account size ($)<input type="number" id="a-start" step="1" value="50000"></label>
           <label for="a-target">Profit target ($)<input type="number" id="a-target" step="1" value="3000"></label>
-          <label for="a-dd">Max drawdown ($)<input type="number" id="a-dd" step="1" value="2500"></label>
-          <label for="a-daily">Daily loss limit ($)<input type="number" id="a-daily" step="1" value="1500"></label>
+          <label for="a-dd">Max drawdown ($)<input type="number" id="a-dd" step="1" value="2000"></label>
+          <label for="a-daily">Daily loss limit ($)<input type="number" id="a-daily" step="1" value="1100"></label>
         </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn ghost" type="submit">Add account</button><span class="status" id="acctStatus"></span></div>
       </form>
@@ -402,7 +402,7 @@ label.chk{flex-direction:row!important;align-items:center;gap:8px}
         <div class="row">
           <label class="sim-prop" for="sim-risk">1R ($)<input type="number" id="sim-risk" min="1" step="1" value="160"></label>
           <label class="sim-prop" id="sim-tgt-l" for="sim-tgt">Profit target ($)<input type="number" id="sim-tgt" min="1" step="1" value="3000"></label>
-          <label class="sim-prop" for="sim-dd">Trailing drawdown ($)<input type="number" id="sim-dd" min="1" step="1" value="2500"></label>
+          <label class="sim-prop" for="sim-dd">Trailing drawdown ($)<input type="number" id="sim-dd" min="1" step="1" value="2000"></label>
           <label class="sim-prop" for="sim-wks">Weeks to allow<input type="number" id="sim-wks" min="1" step="1" value="12"></label>
           <label class="sim-prop chk" for="sim-lock"><span>Floor stops at the start balance</span><input type="checkbox" id="sim-lock" checked></label>
           <label class="sim-live" for="sim-bal" hidden>Live balance ($)<input type="number" id="sim-bal" min="100" step="1" value="5000"></label>
