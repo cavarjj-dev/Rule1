@@ -811,7 +811,7 @@ function proPaceStatus(S) {
 function renderOverview() {
   const wrap = $('#ovWrap'); if (!wrap) return;
   const accts = shownAccts(); const body = $('#ovBody'); body.replaceChildren();
-  wrap.hidden = !accts.length;
+  wrap.hidden = !accts.length; if (!accts.length) return;
   const add = (el, tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = text; el.append(n); return n; };
   if (accts.length > 1) {
     $('#ovTitle').textContent = 'Overview · ' + (ACCT_SEL ? `${accts.length} accounts` : 'all accounts');
