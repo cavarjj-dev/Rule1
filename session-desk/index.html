@@ -641,7 +641,7 @@ function renderAccounts() {
   const today = new Date().toLocaleDateString('en-CA', {timeZone: 'America/New_York'});
   shownAccts().forEach(a => {
     const ts = TRADES.filter(t => t.account === a.id), s = stats(ts);
-    const pnl = (a.start || 0) + s.net, todayPnl = ts.filter(t => t.date === today).reduce((x, t) => x + t.pnl, 0);
+    const pnl = s.net, todayPnl = ts.filter(t => t.date === today).reduce((x, t) => x + t.pnl, 0);
     const c = document.createElement('div'); c.className = 'card'; c.style.borderTop = '3px solid ' + acctColor(a.id);
     const head = document.createElement('div'); head.className = 'acct';
     const h = document.createElement('h3'); h.textContent = a.name;
@@ -650,7 +650,7 @@ function renderAccounts() {
     const line = document.createElement('div'); line.className = 'small muted num';
     line.textContent = `${s.n} trades · ${s.win === null ? '—' : s.win + '% win'} · avg win ${fmtUSD(s.avgW)} · avg loss ${fmtUSD(s.avgL)} · PF ${s.pf === null ? '—' : s.pf.toFixed(2)}`;
     c.append(head, big, line);
-    if (typeof proCfg === 'function' && a.id === proCfg().account && proCfg().startDate) { const S = proState(); if (S) { const l = document.createElement('div'); l.className = 'small'; l.style.marginTop = '6px'; l.textContent = `PRO plan since ${S.c.startDate}: balance ${fmtUSD(S.bal)} · made ${fmtUSD(S.earned)} on ${S.nT} trade${S.nT === 1 ? '' : 's'}. The big number is all-time.`; c.append(l); } }
+    if (typeof proCfg === 'function' && a.id === proCfg().account) { const S = proState(); if (S) { const l = document.createElement('div'); l.className = 'small'; l.style.marginTop = '6px'; l.textContent = `Balance ${fmtUSD(S.bal)}` + (S.paid ? ` after ${fmtUSD(S.paid)} withdrawn` : '') + '.'; c.append(l); } }
     const sk = acctSpark(ts, acctColor(a.id)); if (sk) c.append(sk);
     if (a.target > 0) {
       const p = Math.max(0, Math.min(100, 100 * pnl / a.target));
@@ -659,7 +659,7 @@ function renderAccounts() {
       c.append(lab, bar);
     }
     if (a.dd > 0) {
-      let peak = a.start || 0, run = a.start || 0;
+      let peak = 0, run = 0;
       [...ts].sort((x, y) => (x.date + (x.time || '')).localeCompare(y.date + (y.time || ''))).forEach(t => { run += t.pnl; peak = Math.max(peak, run); });
       const used = Math.max(0, peak - run), p = Math.min(100, 100 * used / a.dd);
       const lab = document.createElement('div'); lab.className = 'small muted'; lab.style.marginTop = '8px'; lab.textContent = `Drawdown from peak ${fmtUSD(used)} of ${fmtUSD(a.dd)}`;
@@ -769,16 +769,16 @@ function acctView(a) {
   let bal = null, floor = null, cush = null;
   if (kind === 'live') bal = liveBalance(a);
   else if (size) {
-    bal = size + (a.start || 0) + net;
+    bal = size + net;
     if (a.dd > 0) { // end-of-day trailing floor: highest day-end balance minus the drawdown (estimate)
-      let run = size + (a.start || 0), peak = run; const dayEnd = new Map();
+      let run = size, peak = run; const dayEnd = new Map();
       ts.forEach(t => { run += t.pnl; dayEnd.set(t.date, run); });
       dayEnd.forEach(v => { peak = Math.max(peak, v); });
       floor = peak - a.dd; cush = bal - floor;
     }
   }
   const today = nyToday(), todayPnl = ts.filter(t => t.date === today).reduce((x, t) => x + t.pnl, 0);
-  return {a, kind, ts, size, bal, made: (a.start || 0) + net, floor, cush, risk: riskFor(a).usd, target: a.target > 0 ? a.target : null, targetLabel: 'Target', start: ts.length ? ts[0].date : null, nT: ts.length, todayPnl};
+  return {a, kind, ts, size, bal, made: net, offset: a.start || 0, floor, cush, risk: riskFor(a).usd, target: a.target > 0 ? a.target : null, targetLabel: 'Target', start: ts.length ? ts[0].date : null, nT: ts.length, todayPnl};
 }
 // Pace for any account: plan lines grow at the plan's expectancy (2R wins) at this account's 1R and trades per week.
 function acctPace(v) {
@@ -836,7 +836,8 @@ function renderOverview() {
   const top = add(hero, 'div', 'acct'); const left = add(top, 'div');
   add(left, 'div', 'eyebrow', `${a.name} · ${v.pro ? 'PRO plan · phase ' + v.S.phase + ' of 3' : KIND_LABEL[v.kind] || a.type}`);
   add(left, 'div', 'pro-phase num', v.bal === null ? fmtUSD(v.made) : fmtUSD(v.bal));
-  add(left, 'div', 'small muted', v.bal === null ? (v.kind === 'live' ? 'P&L logged · enter the balance in Path to live → Account profiles' : 'P&L logged · put the size in the account name (e.g. "50K") to see a balance') : v.pro ? `Balance since the plan start (${v.start})` : 'Balance');
+  add(left, 'div', 'small muted', v.bal === null ? (v.kind === 'live' ? 'P&L logged · enter the balance in Path to live → Account profiles' : 'P&L logged · put the size in the account name (e.g. "50K") to see a balance') : `Balance from ${v.nT} logged trade${v.nT === 1 ? '' : 's'}`);
+  if (v.offset) add(left, 'div', 'small muted', `Your Account Dashboard total is ${fmtUSD(Math.abs(v.offset))} ${v.offset > 0 ? 'higher' : 'lower'} than the logged trades add up to (manual entries there aren't trades).`);
   if (P || PS) top.append(pill((P || PS).status, (P || PS).cls));
   const strip = add(hero, 'div', 'strip'); strip.style.gridTemplateColumns = 'repeat(auto-fit,minmax(min(100%,150px),1fr))';
   const kv = (k, val) => { const d = add(strip, 'div'); add(d, 'div', 'k', k); add(d, 'div', 'v num', val); };
@@ -1207,13 +1208,13 @@ function proState() {
   if (!a) return null;
   const lockAt = c.startBal + c.maxDD;
   const ev = [];
-  const inPlan = d => !c.startDate || (d || '') >= c.startDate;
-  TRADES.filter(t => t.account === a.id && inPlan(t.date)).forEach(t => ev.push({k: (t.date || '') + ' ' + (t.time || '00:00'), kind: 't', t}));
-  PRO.payouts.filter(p => p.account === a.id && inPlan(p.date)).forEach(p => ev.push({k: (p.date || '') + ' ~', kind: 'p', p}));
+  TRADES.filter(t => t.account === a.id).forEach(t => ev.push({k: (t.date || '') + ' ' + (t.time || '00:00'), kind: 't', t}));
+  PRO.payouts.filter(p => p.account === a.id).forEach(p => ev.push({k: (p.date || '') + ' ~', kind: 'p', p}));
   ev.sort((x, y) => x.k.localeCompare(y.k));
-  let bal = c.startBal + (c.startDate ? 0 : (a.start || 0)), peak = bal, locked = false, paid = 0, nT = 0, onSize = 0;
+  let bal = c.startBal, peak = bal, locked = false, paid = 0, nT = 0, onSize = 0;
   const flags = [], byDay = {}, pts = [];
-  const start = c.startDate || (ev[0] ? ev[0].k.slice(0, 10) : nyToday());
+  const first = ev[0] ? ev[0].k.slice(0, 10) : '';
+  const start = c.startDate && (!first || c.startDate < first) ? c.startDate : (first || c.startDate || nyToday());
   pts.push({x: 0, y: 0});
   ev.forEach(e => {
     const d = e.k.slice(0, 10);
@@ -1230,8 +1231,8 @@ function proState() {
     } else { bal -= e.p.amount; paid += e.p.amount; }
     pts.push({x: Math.max(0, (dayNum(d) - dayNum(start)) / 7), y: bal - c.startBal + paid});
   });
-  const skipped = TRADES.filter(t => t.account === a.id && !inPlan(t.date)).length;
-  const basis = `Counting ${nT} trade${nT === 1 ? '' : 's'} on ${a.name}` + (c.startDate ? ` from the plan start (${c.startDate})` : '') + (skipped ? `; ${skipped} earlier trade${skipped === 1 ? ' is' : 's are'} left out.` : '.');
+  const skipped = 0;
+  const basis = `Counting all ${nT} logged trade${nT === 1 ? '' : 's'} on ${a.name}, week 1 starting ${start}.`;
   const estFloor = locked ? c.startBal : Math.min(c.startBal, peak - c.maxDD);
   const hasThr = typeof c.threshold === 'number' && c.threshold > 0;
   const floor = hasThr ? Math.max(c.threshold, estFloor) : estFloor; // the floor only rises, so the higher number is the safe one
@@ -1405,7 +1406,7 @@ function drawPace(S) {
     let you = '';
     if (ph.n === S.phase && yourRate !== null) {
       let eta = '';
-      if (yourRate > 0 && S.phase < 3) { const left = S.phase === 1 ? S.lockAt - S.peak : c.keep2 - S.bal; const d = new Date(Date.now() + Math.max(0, left) / yourRate * 7 * 864e5); eta = ' · done ~' + d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}); }
+      if (yourRate > 0 && S.phase < 3) { const left = S.phase === 1 ? S.lockAt - S.peak : c.keep2 - S.bal; const days = Math.max(0, left) / yourRate * 7, d = new Date(Date.now() + days * 864e5); eta = days > 365 ? ' · over a year at this rate' : ' · done ~' + d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: days > 300 ? 'numeric' : undefined}); }
       you = `${fmtUSD(yourRate)}/wk${eta}`;
     } else if (ph.n < S.phase) you = 'Done';
     return {ph, pr, sr, pt, you};
