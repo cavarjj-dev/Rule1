@@ -136,6 +136,9 @@ label.chk{flex-direction:row!important;align-items:center;gap:8px}
 .achip .asub{font-size:.72rem;opacity:.65}
 .adot{width:9px;height:9px;border-radius:50%;flex:none}
 .acctbar-foot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:6px}
+.ovrow{cursor:pointer}
+.ovrow:hover td,.ovrow:focus td{background:var(--accent-soft)}
+.ovt th{font-weight:500}
 </style>
 </head>
 <body>
@@ -238,6 +241,7 @@ label.chk{flex-direction:row!important;align-items:center;gap:8px}
       <div class="achips" id="acctChips" role="group" aria-label="Accounts to show"></div>
       <div class="acctbar-foot"><span class="small muted" id="acctSum"></span><span id="acctQuick" style="display:flex;gap:6px"></span></div>
     </div>
+    <div id="ovWrap" hidden><h2 id="ovTitle">Overview</h2><div id="ovBody"></div></div>
     <!-- PRO PLAN -->
     <div id="proWrap" hidden>
     <h2>PRO account plan</h2>
@@ -694,6 +698,7 @@ function renderAccounts() {
   renderImportAccts();
   if (PRO_READY) renderPro();
   renderPath();
+  renderOverview();
 }
 /* ---------- Account picker: which accounts the Accounts tab shows ---------- */
 // null = every account. Saved in this browser so the page opens the way you left it.
@@ -750,6 +755,132 @@ function acctSpark(ts, color) {
   [['fill', 'none'], ['stroke', color], ['stroke-width', 2], ['vector-effect', 'non-scaling-stroke'], ['stroke-linejoin', 'round']].forEach(([k, x]) => p.setAttribute(k, x)); svg.append(p);
   return svg;
 }
+/* ---------- Overview: the top of the Accounts tab follows the account picker ---------- */
+// Account size from the name ("TPT 50K eval" -> 50,000); null when the name doesn't say.
+const acctSize = a => { const m = /(\d+(?:\.\d+)?)\s*k\b/i.exec(a.name || ''); return m ? Math.round(parseFloat(m[1]) * 1000) : null; };
+const isProAcct = a => typeof proCfg === 'function' && a.id === proCfg().account;
+function acctView(a) {
+  if (isProAcct(a)) {
+    const S = proState();
+    if (S) return {a, pro: true, S, size: S.c.startBal, bal: S.bal, made: S.earned, floor: S.floor, cush: S.cush, risk: S.risk, target: S.phase === 1 ? S.lockAt - S.c.startBal : null, targetLabel: 'Floor locks at', start: S.start, nT: S.nT};
+  }
+  const ts = TRADES.filter(t => t.account === a.id && t.date).sort((x, y) => (x.date + (x.time || '')).localeCompare(y.date + (y.time || '')));
+  const net = ts.reduce((x, t) => x + t.pnl, 0), size = acctSize(a), kind = profileOf(a).kind;
+  let bal = null, floor = null, cush = null;
+  if (kind === 'live') bal = liveBalance(a);
+  else if (size) {
+    bal = size + (a.start || 0) + net;
+    if (a.dd > 0) { // end-of-day trailing floor: highest day-end balance minus the drawdown (estimate)
+      let run = size + (a.start || 0), peak = run; const dayEnd = new Map();
+      ts.forEach(t => { run += t.pnl; dayEnd.set(t.date, run); });
+      dayEnd.forEach(v => { peak = Math.max(peak, v); });
+      floor = peak - a.dd; cush = bal - floor;
+    }
+  }
+  const today = nyToday(), todayPnl = ts.filter(t => t.date === today).reduce((x, t) => x + t.pnl, 0);
+  return {a, kind, ts, size, bal, made: (a.start || 0) + net, floor, cush, risk: riskFor(a).usd, target: a.target > 0 ? a.target : null, targetLabel: 'Target', start: ts.length ? ts[0].date : null, nT: ts.length, todayPnl};
+}
+// Pace for any account: plan lines grow at the plan's expectancy (2R wins) at this account's 1R and trades per week.
+function acctPace(v) {
+  if (v.pro || !v.ts || !v.start || !v.risk || v.kind === 'paper') return null;
+  const tpw = Math.max(1, parseInt(typeof proCfg === 'function' ? proCfg().tpw : 4, 10) || 4), R = v.risk;
+  const rate = (wr, n) => n * (wr * 2 - (1 - wr)) * R;
+  const plan = rate(0.45, tpw), strong = rate(0.5, tpw), fast = rate(0.6, tpw + 1);
+  const weeksIn = Math.max(0, (dayNum(nyToday()) - dayNum(v.start)) / 7);
+  const made = v.ts.reduce((x, t) => x + t.pnl, 0); // pace counts what the logged trades made
+  let status, cls;
+  if (weeksIn < 0.5) { status = 'Starting'; cls = ''; }
+  else if (made > fast * weeksIn) { status = 'Faster than the speed limit'; cls = 'bear'; }
+  else if (made >= strong * weeksIn) { status = 'Ahead of pace'; cls = 'bull'; }
+  else if (made >= plan * weeksIn * 0.8) { status = 'On pace'; cls = 'bull'; }
+  else { status = 'Behind pace'; cls = 'warn'; }
+  const pts = [{x: 0, y: 0}]; let run = 0;
+  v.ts.forEach(t => { run += t.pnl; pts.push({x: Math.max(0, (dayNum(t.date) - dayNum(v.start)) / 7), y: run}); });
+  return {tpw, R, plan, strong, fast, weeksIn, made, status, cls, pts, planWeeks: v.target ? v.target / plan : null, strongWeeks: v.target ? v.target / strong : null};
+}
+// PRO pace status, same rules as the PRO pace chart
+function proPaceStatus(S) {
+  if (!S) return null; const tpw = Math.max(1, parseInt(proCfg().tpw, 10) || 4), w = S.weeksIn, y = S.earned;
+  const plan = interp(proPath(0.45, tpw, 60).pts, w), strong = interp(proPath(0.5, tpw, 60).pts, w), fast = interp(proPath(0.6, tpw + 1, 60).pts, w);
+  if (w < 0.5) return {status: 'Starting', cls: ''};
+  if (y > fast) return {status: 'Faster than the speed limit', cls: 'bear'};
+  if (y >= strong) return {status: 'Ahead of pace', cls: 'bull'};
+  if (y >= plan * 0.8) return {status: 'On pace', cls: 'bull'};
+  return {status: 'Behind pace', cls: 'warn'};
+}
+function renderOverview() {
+  const wrap = $('#ovWrap'); if (!wrap) return;
+  const accts = shownAccts(); const body = $('#ovBody'); body.replaceChildren();
+  wrap.hidden = !accts.length;
+  const add = (el, tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = text; el.append(n); return n; };
+  if (accts.length > 1) {
+    $('#ovTitle').textContent = 'Overview · ' + (ACCT_SEL ? `${accts.length} accounts` : 'all accounts');
+    const card = add(body, 'div', 'card'); add(card, 'p', 'note small', 'Each account against its own target and plan pace. Click a row to see that account on its own.');
+    const tb = add(add(add(card, 'div', 'tbox'), 'table', 'ovt'), 'tbody');
+    const hr = add(tb, 'tr'); ['Account', 'Balance', 'Made', 'Target', 'Cushion', 'Pace'].forEach((h, i) => add(hr, 'th', i ? 'num' : '', h));
+    accts.forEach(a => {
+      const v = acctView(a), P = v.pro ? proPaceStatus(v.S) : acctPace(v), tr = add(tb, 'tr', 'ovrow'); tr.tabIndex = 0;
+      const td = add(tr, 'td'); const dot = add(td, 'span', 'adot'); dot.style.display = 'inline-block'; dot.style.marginRight = '8px'; dot.style.background = acctColor(a.id); td.append(a.name + (v.pro ? ' (PRO plan)' : ''));
+      add(tr, 'td', 'num', v.bal === null ? '—' : fmtUSD(v.bal));
+      add(tr, 'td', 'num ' + (v.made >= 0 ? 'pos' : 'neg'), fmtUSD(v.made));
+      add(tr, 'td', 'num', v.target ? `${Math.max(0, Math.min(100, Math.round(100 * v.made / v.target)))}% of ${fmtUSD(v.target)}` : '—');
+      add(tr, 'td', 'num', v.cush === null || v.cush === undefined ? '—' : fmtUSD(v.cush));
+      const tp = add(tr, 'td', 'num'); tp.append(P ? pill(P.status, P.cls) : '—');
+      const go = () => setAcctSel([a.id]); tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    });
+    return;
+  }
+  const a = accts[0], v = acctView(a), P = acctPace(v), PS = v.pro ? proPaceStatus(v.S) : null;
+  $('#ovTitle').textContent = 'Overview · ' + a.name;
+  const hero = add(body, 'div', 'card pro-hero'); hero.style.borderTop = '3px solid ' + acctColor(a.id);
+  const top = add(hero, 'div', 'acct'); const left = add(top, 'div');
+  add(left, 'div', 'eyebrow', `${a.name} · ${v.pro ? 'PRO plan · phase ' + v.S.phase + ' of 3' : KIND_LABEL[v.kind] || a.type}`);
+  add(left, 'div', 'pro-phase num', v.bal === null ? fmtUSD(v.made) : fmtUSD(v.bal));
+  add(left, 'div', 'small muted', v.bal === null ? (v.kind === 'live' ? 'P&L logged · enter the balance in Path to live → Account profiles' : 'P&L logged · put the size in the account name (e.g. "50K") to see a balance') : v.pro ? `Balance since the plan start (${v.start})` : 'Balance');
+  if (P || PS) top.append(pill((P || PS).status, (P || PS).cls));
+  const strip = add(hero, 'div', 'strip'); strip.style.gridTemplateColumns = 'repeat(auto-fit,minmax(min(100%,150px),1fr))';
+  const kv = (k, val) => { const d = add(strip, 'div'); add(d, 'div', 'k', k); add(d, 'div', 'v num', val); };
+  kv('Made', fmtUSD(v.made));
+  if (v.target) kv(v.pro ? 'To lock the floor' : 'To target', v.made >= v.target ? 'Reached' : fmtUSD(v.target - v.made));
+  if (v.floor !== null && v.floor !== undefined) kv(v.pro ? 'Floor' : 'Floor (estimate)', fmtUSD(v.floor));
+  if (v.cush !== null && v.cush !== undefined && v.risk) kv('Cushion', `${fmtUSD(v.cush)} · ${Math.max(0, Math.floor(v.cush / v.risk))} losses`);
+  if (v.risk) kv('1R today', `${fmtUSD(v.risk)} · ${Math.floor(v.risk / 80) || '<1'} MNQ`);
+  if (a.daily > 0 && !v.pro) kv('Today', `${fmtUSD(v.todayPnl)} · limit ${fmtUSD(-a.daily)}`);
+  if (v.target && v.made < v.target) { const bar = add(hero, 'div', 'bar'); bar.style.marginTop = '12px'; const sp = add(bar, 'span'); sp.style.width = Math.max(0, Math.min(100, 100 * v.made / v.target)) + '%'; sp.style.background = 'var(--bull)'; }
+  // pace
+  const pc = add(body, 'div', 'card'); pc.style.marginTop = '14px';
+  const ph = add(pc, 'div', 'acct'); add(ph, 'h3', '', `Pace · ${a.name}`);
+  if (v.pro) { if (PS) ph.append(pill(PS.status, PS.cls)); add(pc, 'p', 'note', 'The PRO account\'s pace follows its phases (lock the floor, then build to $55,000), so it has its own chart in the PRO plan below.'); return; }
+  if (!P) { add(pc, 'p', 'note', v.kind === 'paper' ? 'Paper accounts have no pace target.' : !v.start ? 'Pace starts with this account\'s first logged trade.' : 'Set this account\'s 1R in Path to live → Account profiles to see its pace.'); return; }
+  ph.append(pill(P.status, P.cls));
+  const wk = Math.floor(P.weeksIn) + 1, planNow = P.plan * P.weeksIn;
+  add(pc, 'p', 'note', (P.status === 'Starting' ? `Week 1 started ${v.start}.` : `Week ${wk}: made ${fmtUSD(P.made)} vs a plan of ${fmtUSD(planNow)}.`)
+    + (v.target ? ` At plan pace (${fmtUSD(P.plan)}/week) the ${fmtUSD(v.target)} target takes about ${Math.ceil(P.planWeeks)} weeks; at strong pace about ${Math.ceil(P.strongWeeks)}.` : '')
+    + ` Plan = 45% wins at 2R, ${P.tpw} trades a week, 1R ${fmtUSD(P.R)}. Counting ${v.nT} trade${v.nT === 1 ? '' : 's'} on this account since ${v.start}.`);
+  const lg = add(pc, 'div', 'legend'); const el = add(pc, 'div'); el.style.minHeight = '200px';
+  const sYou = css('--ink'), sPlan = css('--accent'), sStrong = css('--info'), sFast = css('--bear'), sT = css('--bull');
+  legend(lg, [['You', sYou], ['Plan pace (45% wins)', sPlan], ['Strong pace (50%)', sStrong], ['Speed limit', sFast]].concat(v.target ? [['Target', sT]] : []));
+  const xMax = Math.max(4, Math.ceil(P.weeksIn) + 2, v.target ? Math.min(26, Math.ceil(P.strongWeeks) + 1) : 0);
+  const yTop = Math.max(v.target || 0, P.strong * xMax * 0.6, ...P.pts.map(p => p.y)) * 1.1 || 1000, yBot = Math.min(0, ...P.pts.map(p => p.y)) * 1.15;
+  const W = Math.max(300, el.clientWidth || 600), H = 240, pl = 64, pr = 14, pt = 14, pb = 26;
+  const X = x => pl + x / xMax * (W - pl - pr), Y = y => pt + (1 - (y - yBot) / (yTop - yBot)) * (H - pt - pb);
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', '100%');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `Pace for ${a.name}: ${P.status}. Made ${fmtUSD(P.made)} vs plan ${fmtUSD(planNow)}.`);
+  const mk = (n, at, txt) => { const e = document.createElementNS(NS, n); Object.entries(at).forEach(([k, x]) => e.setAttribute(k, x)); if (txt !== undefined) e.textContent = txt; svg.append(e); return e; };
+  const span = yTop - yBot, raw = span / 4, m = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(k => k * m).find(k => k >= raw);
+  for (let y = Math.ceil(yBot / step) * step; y <= yTop; y += step) { mk('line', {x1: pl, x2: W - pr, y1: Y(y), y2: Y(y), stroke: css('--line'), 'stroke-dasharray': Math.abs(y) < 1e-9 ? '' : '2 3'}); mk('text', {x: pl - 6, y: Y(y), dy: '0.35em', 'text-anchor': 'end', 'font-size': 11, 'font-family': css('--mono'), fill: css('--muted')}, fmtUSD(y)); }
+  const xs = xMax > 16 ? 4 : xMax > 8 ? 2 : 1;
+  for (let w = 0; w <= xMax; w += xs) mk('text', {x: X(w), y: H - 8, 'text-anchor': 'middle', 'font-size': 11, 'font-family': css('--mono'), fill: css('--muted')}, w ? 'Wk ' + w : 'Start');
+  const clipY = y => Math.min(yTop, y);
+  const line = (r, col, dash, wdt) => mk('line', {x1: X(0), y1: Y(0), x2: X(Math.min(xMax, yTop / r)), y2: Y(clipY(r * Math.min(xMax, yTop / r))), stroke: col, 'stroke-width': wdt || 2, 'stroke-dasharray': dash || ''});
+  line(P.fast, sFast, '5 4', 1.5); line(P.strong, sStrong); line(P.plan, sPlan);
+  if (v.target) { mk('line', {x1: pl, x2: W - pr, y1: Y(v.target), y2: Y(v.target), stroke: sT, 'stroke-dasharray': '6 4'}); mk('text', {x: W - pr, y: Y(v.target) - 5, 'text-anchor': 'end', 'font-size': 11, fill: sT}, 'Target ' + fmtUSD(v.target)); }
+  mk('line', {x1: X(P.weeksIn), x2: X(P.weeksIn), y1: pt, y2: H - pb, stroke: css('--muted'), 'stroke-dasharray': '2 3'});
+  mk('path', {d: P.pts.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join(' '), fill: 'none', stroke: sYou, 'stroke-width': 2.5, 'stroke-linejoin': 'round'});
+  const last = P.pts[P.pts.length - 1]; mk('circle', {cx: X(last.x), cy: Y(last.y), r: 4, fill: sYou});
+  el.append(svg);
+}
+
 // Running P&L: one line per shown account, on a shared date axis, so accounts never blur into one number.
 function drawEquity() {
   const el = $('#c-equity'); if (!el || $('#accounts').hidden) return; el.replaceChildren();
@@ -1781,7 +1912,7 @@ $('#simForm') && $('#simForm').addEventListener('submit', ev => { ev.preventDefa
 $('#sim-kind') && simKindSync();
 
 // PRO settings or payouts change 1R and the capital numbers
-const _renderProBase = renderPro; renderPro = function () { _renderProBase(); renderPath(); };
+const _renderProBase = renderPro; renderPro = function () { _renderProBase(); renderPath(); if (typeof renderOverview === 'function') renderOverview(); };
 // Path data gets its own key in the shared store, like the PRO plan, so the Account Dashboard's saves never overwrite it.
 async function pathLoad() { let v = null; try { if (IDB) v = await idbGet('path'); } catch (e) {} if (!v) { try { v = JSON.parse(localStorage.getItem('nqdesk-path') || 'null'); } catch (e) {} } PATH = {settings: null, profiles: {}, flows: [], passes: [], ...(v || {})}; }
 async function pathSave() { if (IDB) await idbSet('path', PATH); try { localStorage.setItem('nqdesk-path', JSON.stringify(PATH)); } catch (e) {} renderPath(); }
