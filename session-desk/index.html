@@ -128,6 +128,14 @@ details.card summary{cursor:pointer}
 .prof-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 label.chk{flex-direction:row!important;align-items:center;gap:8px}
 #sizeHint{margin-top:-2px}
+.acctbar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0 8px;margin:0 0 6px;border-bottom:1px solid var(--line)}
+.achips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.achip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:.86rem;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);cursor:pointer}
+.achip:hover{border-color:var(--muted)}
+.achip.on{border-color:var(--ink);background:var(--ink);color:var(--panel)}
+.achip .asub{font-size:.72rem;opacity:.65}
+.adot{width:9px;height:9px;border-radius:50%;flex:none}
+.acctbar-foot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:6px}
 </style>
 </head>
 <body>
@@ -226,6 +234,10 @@ label.chk{flex-direction:row!important;align-items:center;gap:8px}
     <div class="acct" style="margin-top:10px"><div class="status" id="dbStatus">Opening your trade log…</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" type="button" id="bkBtn">Download backup</button><label class="btn ghost small" for="rsFile" style="flex-direction:row;color:var(--ink)">Restore backup<input type="file" id="rsFile" accept=".json,application/json" hidden></label></div></div>
     <p class="note small">Trades are saved in this browser, in the same store as your Account Dashboard, so both pages show one journal. Nothing you log here is committed to GitHub. Download a backup after each session.</p>
+    <div class="acctbar" id="acctBar" hidden>
+      <div class="achips" id="acctChips" role="group" aria-label="Accounts to show"></div>
+      <div class="acctbar-foot"><span class="small muted" id="acctSum"></span><span id="acctQuick" style="display:flex;gap:6px"></span></div>
+    </div>
     <!-- PRO PLAN -->
     <div id="proWrap" hidden>
     <h2>PRO account plan</h2>
@@ -271,8 +283,10 @@ label.chk{flex-direction:row!important;align-items:center;gap:8px}
     <div id="acctCards" class="grid"><div class="empty">Your accounts appear here. Add one below to start logging trades.</div></div>
     <h2>Performance</h2>
     <div class="card">
-      <div class="acct" style="margin-bottom:8px"><h3>Running P&amp;L</h3><select id="perfAcct" aria-label="Account for chart"><option value="all">All accounts</option></select></div>
-      <div id="c-equity" style="min-height:160px"></div>
+      <div class="acct" style="margin-bottom:6px"><h3>Running P&amp;L by account</h3><label class="chk small" for="eqCombined"><input type="checkbox" id="eqCombined"> <span>Add a combined line</span></label></div>
+      <div class="legend" id="lg-equity"></div>
+      <div id="c-equity" style="min-height:180px"></div>
+      <p class="note small" id="eqNote" style="margin-top:6px"></p>
     </div>
     <div class="grid" style="margin-top:14px">
       <div class="card"><h3>By setup type</h3><p class="note">Each trade is tagged with the playbook setup it was taken on. Standard is the indicator's 5M OTE entry; deviations are trades taken outside the plan.</p><div class="tbox"><table id="t-bysetup"><thead><tr><th>Setup</th><th class="num">Trades</th><th class="num">Win %</th><th class="num">Net</th><th class="num">Avg</th></tr></thead><tbody></tbody></table></div></div>
@@ -615,17 +629,16 @@ function stats(ts) {
 }
 function renderAccounts() {
   const cards = $('#acctCards'); cards.replaceChildren();
-  const sel = $('#f-acct'), perf = $('#perfAcct'); const keepSel = sel.value, keepPerf = perf.value;
+  const sel = $('#f-acct'); const keepSel = sel.value;
+  renderAcctBar();
   sel.replaceChildren(...ACCTS.map(a => new Option(a.name, a.id)));
-  perf.replaceChildren(new Option('All accounts', 'all'), ...ACCTS.map(a => new Option(a.name, a.id)));
   if (keepSel && ACCTS.some(a => a.id === keepSel)) sel.value = keepSel;
-  perf.value = [...perf.options].some(o => o.value === keepPerf) ? keepPerf : 'all';
   if (!ACCTS.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No accounts yet. Add one under "Add an account" to start logging trades.'; cards.append(e); }
   const today = new Date().toLocaleDateString('en-CA', {timeZone: 'America/New_York'});
-  ACCTS.forEach(a => {
+  shownAccts().forEach(a => {
     const ts = TRADES.filter(t => t.account === a.id), s = stats(ts);
     const pnl = (a.start || 0) + s.net, todayPnl = ts.filter(t => t.date === today).reduce((x, t) => x + t.pnl, 0);
-    const c = document.createElement('div'); c.className = 'card';
+    const c = document.createElement('div'); c.className = 'card'; c.style.borderTop = '3px solid ' + acctColor(a.id);
     const head = document.createElement('div'); head.className = 'acct';
     const h = document.createElement('h3'); h.textContent = a.name;
     head.append(h, pill(a.type || 'Account'));
@@ -633,6 +646,8 @@ function renderAccounts() {
     const line = document.createElement('div'); line.className = 'small muted num';
     line.textContent = `${s.n} trades · ${s.win === null ? '—' : s.win + '% win'} · avg win ${fmtUSD(s.avgW)} · avg loss ${fmtUSD(s.avgL)} · PF ${s.pf === null ? '—' : s.pf.toFixed(2)}`;
     c.append(head, big, line);
+    if (typeof proCfg === 'function' && a.id === proCfg().account && proCfg().startDate) { const S = proState(); if (S) { const l = document.createElement('div'); l.className = 'small'; l.style.marginTop = '6px'; l.textContent = `PRO plan since ${S.c.startDate}: balance ${fmtUSD(S.bal)} · made ${fmtUSD(S.earned)} on ${S.nT} trade${S.nT === 1 ? '' : 's'}. The big number is all-time.`; c.append(l); } }
+    const sk = acctSpark(ts, acctColor(a.id)); if (sk) c.append(sk);
     if (a.target > 0) {
       const p = Math.max(0, Math.min(100, 100 * pnl / a.target));
       const lab = document.createElement('div'); lab.className = 'small muted'; lab.style.marginTop = '8px'; lab.textContent = `Target ${fmtUSD(a.target)} · ${Math.round(p)}%`;
@@ -654,12 +669,12 @@ function renderAccounts() {
     }
     cards.append(c);
   });
-  const group = (key, order) => order.map(k => { const ts = TRADES.filter(t => key(t) === k); const s = stats(ts); return {k, ...s}; }).filter(r => r.n > 0);
+  const group = (key, order) => order.map(k => { const ts = shownTrades().filter(t => key(t) === k); const s = stats(ts); return {k, ...s}; }).filter(r => r.n > 0);
   fillTable('#t-bysetup', group(t => normSetup(t.setup), SETUP_ORDER), r => [[setupLabel(r.k)], [r.n, 'num'], [r.win === null ? null : r.win + '%', 'num'], [fmtUSD(r.net), 'num ' + (r.net >= 0 ? 'pos' : 'neg')], [fmtUSD(r.avg), 'num']]);
   fillTable('#t-bynews', group(t => newsFor(t.date) ? 'News day' : 'Normal day', ['Normal day', 'News day']), r => [[r.k], [r.n, 'num'], [r.win === null ? null : r.win + '%', 'num'], [fmtUSD(r.net), 'num ' + (r.net >= 0 ? 'pos' : 'neg')], [fmtUSD(r.avg), 'num']]);
-  const sorted = [...TRADES].sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || '')));
+  const sorted = [...shownTrades()].sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || '')));
   const tb = $('#t-trades tbody'); tb.replaceChildren();
-  if (!sorted.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 16; td.className = 'muted'; td.textContent = 'No trades logged yet.'; tr.append(td); tb.append(tr); }
+  if (!sorted.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 16; td.className = 'muted'; td.textContent = TRADES.length ? 'No trades on the selected accounts.' : 'No trades logged yet.'; tr.append(td); tb.append(tr); }
   sorted.forEach(t => {
     const tr = document.createElement('tr');
     const cells = [[t.date], [t.time ? t.time + (t.xtime ? ' → ' + t.xtime + held(t.time, t.xtime) : '') : '', 'mono'], [acctName(t.account)], [t.side], [t.qty + ' ' + t.sym, 'num'], [t.entry, 'num'], [t.exit, 'num'], [t.stop, 'num'], [fmtUSD(t.pnl), 'num ' + (t.pnl >= 0 ? 'pos' : 'neg')], [normSetup(t.setup)], [t.tf], [t.exitBy], [t.plan === 'no' ? pill('Off plan', 'bear') : t.plan === 'yes' ? 'Yes' : ''], [newsFor(t.date) ? pill(newsFor(t.date), 'warn') : ''], [t.notes]];
@@ -680,28 +695,106 @@ function renderAccounts() {
   if (PRO_READY) renderPro();
   renderPath();
 }
+/* ---------- Account picker: which accounts the Accounts tab shows ---------- */
+// null = every account. Saved in this browser so the page opens the way you left it.
+let ACCT_SEL = null;
+try { const v = JSON.parse(localStorage.getItem('nqdesk-acctsel') || 'null'); if (Array.isArray(v) && v.length) ACCT_SEL = v.map(String); } catch (e) {}
+const acctShown = id => !ACCT_SEL || ACCT_SEL.includes(id);
+const shownAccts = () => ACCTS.filter(a => acctShown(a.id));
+const shownTrades = () => TRADES.filter(t => acctShown(t.account));
+const ACCT_COLORS = ['--info', '--accent', '--bull', '#8a5cc7', '--bear', '#2a9d9d', '#b0558f', '--muted'];
+const acctColor = id => { const i = Math.max(0, ACCTS.findIndex(a => a.id === id)); const c = ACCT_COLORS[i % ACCT_COLORS.length]; return c.startsWith('--') ? css(c) : c; };
+function setAcctSel(ids) {
+  const keep = (ids || []).filter(id => ACCTS.some(a => a.id === id));
+  ACCT_SEL = keep.length && keep.length < ACCTS.length ? keep : null;
+  try { localStorage.setItem('nqdesk-acctsel', JSON.stringify(ACCT_SEL)); } catch (e) {}
+  renderAccounts();
+}
+function renderAcctBar() {
+  const bar = $('#acctBar'); if (!bar) return;
+  if (ACCT_SEL) { const keep = ACCT_SEL.filter(id => ACCTS.some(a => a.id === id)); ACCT_SEL = keep.length && keep.length < ACCTS.length ? keep : null; }
+  bar.hidden = ACCTS.length < 2;
+  const chips = $('#acctChips'); chips.replaceChildren();
+  const chip = (label, on, fn, color, sub) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'achip' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (color) { const d = document.createElement('span'); d.className = 'adot'; d.style.background = color; b.append(d); }
+    b.append(label); if (sub) { const s = document.createElement('span'); s.className = 'asub'; s.textContent = sub; b.append(s); }
+    b.addEventListener('click', fn); chips.append(b); return b;
+  };
+  chip('All accounts', !ACCT_SEL, () => setAcctSel(null));
+  ACCTS.forEach(a => chip(a.name, !!ACCT_SEL && ACCT_SEL.includes(a.id), () => {
+    // first click focuses on one account; more clicks add or remove accounts to compare
+    if (!ACCT_SEL) return setAcctSel([a.id]);
+    setAcctSel(ACCT_SEL.includes(a.id) ? ACCT_SEL.filter(x => x !== a.id) : [...ACCT_SEL, a.id]);
+  }, acctColor(a.id), a.type));
+  const quick = $('#acctQuick'); quick.replaceChildren();
+  const q = (label, ids) => { if (!ids.length || ids.length === ACCTS.length) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost small'; b.textContent = label; b.addEventListener('click', () => setAcctSel(ids)); quick.append(b); };
+  q('Prop only', ACCTS.filter(a => /eval|fund|prop/i.test(a.type || '')).map(a => a.id));
+  q('Hide paper', ACCTS.filter(a => !/paper/i.test(a.type || '')).map(a => a.id));
+  const ts = shownTrades(), net = ts.reduce((x, t) => x + t.pnl, 0), n = shownAccts().length;
+  const pa = typeof proCfg === 'function' ? proCfg().account : '';
+  const proHidden = pa && ACCTS.some(a => a.id === pa) && !acctShown(pa);
+  $('#acctSum').textContent = (ACCT_SEL ? `Showing ${n} of ${ACCTS.length} accounts` : `All ${ACCTS.length} accounts`) + ` · ${ts.length} trade${ts.length === 1 ? '' : 's'} · net ${fmtUSD(net)}`
+    + (proHidden ? ` · PRO plan hidden (${acctName(pa)} isn't selected)` : '') + (ACCT_SEL ? '' : ' · click an account to see it on its own');
+}
+// small running P&L line on each account card
+function acctSpark(ts, color) {
+  const s = [...ts].sort((x, y) => (x.date + (x.time || '')).localeCompare(y.date + (y.time || '')));
+  if (s.length < 2) return null;
+  let run = 0; const v = [0, ...s.map(t => (run += t.pnl))];
+  const W = 240, H = 40, lo = Math.min(0, ...v), hi = Math.max(0, ...v), sp = hi - lo || 1;
+  const X = i => 2 + i / (v.length - 1) * (W - 4), Y = y => 3 + (1 - (y - lo) / sp) * (H - 6);
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', '100%'); svg.setAttribute('height', H); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true'); svg.style.marginTop = '8px'; svg.style.display = 'block';
+  const z = document.createElementNS(NS, 'line'); [['x1', 0], ['x2', W], ['y1', Y(0)], ['y2', Y(0)], ['stroke', css('--line')]].forEach(([k, x]) => z.setAttribute(k, x)); svg.append(z);
+  const p = document.createElementNS(NS, 'path'); p.setAttribute('d', v.map((y, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(y).toFixed(1)).join(' '));
+  [['fill', 'none'], ['stroke', color], ['stroke-width', 2], ['vector-effect', 'non-scaling-stroke'], ['stroke-linejoin', 'round']].forEach(([k, x]) => p.setAttribute(k, x)); svg.append(p);
+  return svg;
+}
+// Running P&L: one line per shown account, on a shared date axis, so accounts never blur into one number.
 function drawEquity() {
   const el = $('#c-equity'); if (!el || $('#accounts').hidden) return; el.replaceChildren();
-  const pick = $('#perfAcct').value;
-  const ts = [...TRADES].filter(t => pick === 'all' || t.account === pick).sort((x, y) => (x.date + (x.time || '')).localeCompare(y.date + (y.time || '')));
-  if (!ts.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'Your running P&L draws here once you log trades.'; el.append(d); return; }
-  let run = 0; const pts = [{i: 0, v: 0, d: ''}]; ts.forEach((t, i) => { run += t.pnl; pts.push({i: i + 1, v: run, d: t.date}); });
-  const W = Math.max(280, el.clientWidth), H = 180, pl = 64, pr = 12, pt = 10, pb = 22;
-  const lo = Math.min(0, ...pts.map(p => p.v)), hi = Math.max(0, ...pts.map(p => p.v)), span = hi - lo || 1;
-  const X = i => pl + (i / Math.max(1, pts.length - 1)) * (W - pl - pr), Y = v => pt + (1 - (v - lo) / span) * (H - pt - pb);
+  const accts = shownAccts();
+  const dn = d => Date.parse(d + 'T12:00:00Z') / 864e5;
+  const series = accts.map(a => {
+    const ts = TRADES.filter(t => t.account === a.id && t.date).sort((x, y) => (x.date + (x.time || '')).localeCompare(y.date + (y.time || '')));
+    if (!ts.length) return null;
+    const byDay = new Map(); let run = 0; ts.forEach(t => { run += t.pnl; byDay.set(t.date, run); });
+    return {a, n: ts.length, color: acctColor(a.id), pts: [...byDay].map(([d, v]) => ({d, x: dn(d), v})), end: run, first: ts[0].date};
+  }).filter(Boolean);
+  if (!series.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'Running P&L draws here once the selected accounts have trades.'; el.append(d); legend($('#lg-equity'), []); return; }
+  const comb = $('#eqCombined') && $('#eqCombined').checked && series.length > 1;
+  if (comb) {
+    const days = [...new Set(series.flatMap(s => s.pts.map(p => p.d)))].sort(); const last = new Map();
+    const pts = days.map(d => { series.forEach(s => { const p = s.pts.find(q => q.d === d); if (p) last.set(s.a.id, p.v); }); return {d, x: dn(d), v: [...last.values()].reduce((x, y) => x + y, 0)}; });
+    series.push({a: {name: 'Combined'}, color: css('--ink'), pts, end: pts[pts.length - 1].v, dash: '5 4', n: series.reduce((x, s) => x + s.n, 0)});
+  }
+  // each line starts at 0 the day before its first trade
+  series.forEach(s => s.pts.unshift({d: '', x: s.pts[0].x - 1, v: 0}));
+  const all = series.flatMap(s => s.pts);
+  const x0 = Math.min(...all.map(p => p.x)), x1 = Math.max(...all.map(p => p.x), x0 + 1);
+  const lo = Math.min(0, ...all.map(p => p.v)), hi = Math.max(0, ...all.map(p => p.v)), span = hi - lo || 1;
+  const W = Math.max(300, el.clientWidth), H = 220, pl = 64, pr = 14, pt = 12, pb = 26;
+  const X = x => pl + (x - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (1 - (v - lo) / span) * (H - pt - pb);
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', '100%');
-  const mk = (n, a) => { const e = document.createElementNS(NS, n); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); svg.append(e); return e; };
-  [lo, 0, hi].filter((v, i, a) => a.indexOf(v) === i).forEach(v => { mk('line', {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: css('--line'), 'stroke-dasharray': v === 0 ? '' : '2 3'}); const t = mk('text', {x: pl - 6, y: Y(v), dy: '0.35em', 'text-anchor': 'end', 'font-size': 11, 'font-family': css('--mono'), fill: css('--muted')}); t.textContent = fmtUSD(v); });
-  const d = pts.map((p, k) => (k ? 'L' : 'M') + X(p.i).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ');
-  const col = run >= 0 ? css('--bull') : css('--bear');
-  mk('path', {d: d + ` L ${X(pts.length - 1)} ${Y(0)} L ${X(0)} ${Y(0)} Z`, fill: col, 'fill-opacity': 0.1, stroke: 'none'});
-  mk('path', {d, fill: 'none', stroke: col, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
-  mk('circle', {cx: X(pts.length - 1), cy: Y(run), r: 4, fill: col});
-  const e = mk('text', {x: X(pts.length - 1) - 6, y: Y(run) - 8, 'text-anchor': 'end', 'font-size': 12, 'font-family': css('--mono'), fill: col}); e.textContent = fmtUSD(run);
-  const f = mk('text', {x: pl, y: H - 4, 'font-size': 11, fill: css('--muted')}); f.textContent = `${ts.length} trades · ${ts[0].date} → ${ts[ts.length - 1].date}`;
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Running P&L by account: ' + series.map(s => `${s.a.name} ${fmtUSD(s.end)}`).join(', '));
+  const mk = (n, a, txt) => { const e = document.createElementNS(NS, n); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); if (txt !== undefined) e.textContent = txt; svg.append(e); return e; };
+  const step = (() => { const raw = span / 4, m = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(k => k * m).find(k => k >= raw); })();
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+    mk('line', {x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: css('--line'), 'stroke-dasharray': Math.abs(v) < 1e-9 ? '' : '2 3'});
+    mk('text', {x: pl - 6, y: Y(v), dy: '0.35em', 'text-anchor': 'end', 'font-size': 11, 'font-family': css('--mono'), fill: css('--muted')}, fmtUSD(v));
+  }
+  const fmtD = x => new Date((x) * 864e5).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+  [x0 + 1, (x0 + 1 + x1) / 2, x1].forEach((x, i) => mk('text', {x: X(x), y: H - 8, 'text-anchor': i === 0 ? 'start' : i === 2 ? 'end' : 'middle', 'font-size': 11, 'font-family': css('--mono'), fill: css('--muted')}, fmtD(Math.round(x))));
+  series.forEach(s => {
+    const d = s.pts.map((p, k) => (k ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ');
+    mk('path', {d, fill: 'none', stroke: s.color, 'stroke-width': s.dash ? 2 : 2.25, 'stroke-dasharray': s.dash || '', 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
+    const p = s.pts[s.pts.length - 1]; mk('circle', {cx: X(p.x), cy: Y(p.v), r: 3.5, fill: s.color});
+  });
   el.append(svg);
+  legend($('#lg-equity'), series.map(s => [`${s.a.name} ${fmtUSD(s.end)} · ${s.n} trade${s.n === 1 ? '' : 's'}`, s.color]));
+  $('#eqNote').textContent = series.length > 1 && !comb ? 'Each line is one account\'s closed-trade P&L from its first logged trade. Tick "combined" to add their total.' : 'Closed-trade P&L from the first logged trade.';
 }
-$('#perfAcct').addEventListener('change', drawEquity);
+$('#eqCombined').addEventListener('change', drawEquity);
 
 /* form helpers */
 function autoPnl() {
@@ -983,10 +1076,11 @@ function proState() {
   if (!a) return null;
   const lockAt = c.startBal + c.maxDD;
   const ev = [];
-  TRADES.filter(t => t.account === a.id).forEach(t => ev.push({k: (t.date || '') + ' ' + (t.time || '00:00'), kind: 't', t}));
-  PRO.payouts.filter(p => p.account === a.id).forEach(p => ev.push({k: (p.date || '') + ' ~', kind: 'p', p}));
+  const inPlan = d => !c.startDate || (d || '') >= c.startDate;
+  TRADES.filter(t => t.account === a.id && inPlan(t.date)).forEach(t => ev.push({k: (t.date || '') + ' ' + (t.time || '00:00'), kind: 't', t}));
+  PRO.payouts.filter(p => p.account === a.id && inPlan(p.date)).forEach(p => ev.push({k: (p.date || '') + ' ~', kind: 'p', p}));
   ev.sort((x, y) => x.k.localeCompare(y.k));
-  let bal = c.startBal + (a.start || 0), peak = bal, locked = false, paid = 0, nT = 0, onSize = 0;
+  let bal = c.startBal + (c.startDate ? 0 : (a.start || 0)), peak = bal, locked = false, paid = 0, nT = 0, onSize = 0;
   const flags = [], byDay = {}, pts = [];
   const start = c.startDate || (ev[0] ? ev[0].k.slice(0, 10) : nyToday());
   pts.push({x: 0, y: 0});
@@ -1005,6 +1099,8 @@ function proState() {
     } else { bal -= e.p.amount; paid += e.p.amount; }
     pts.push({x: Math.max(0, (dayNum(d) - dayNum(start)) / 7), y: bal - c.startBal + paid});
   });
+  const skipped = TRADES.filter(t => t.account === a.id && !inPlan(t.date)).length;
+  const basis = `Counting ${nT} trade${nT === 1 ? '' : 's'} on ${a.name}` + (c.startDate ? ` from the plan start (${c.startDate})` : '') + (skipped ? `; ${skipped} earlier trade${skipped === 1 ? ' is' : 's are'} left out.` : '.');
   const estFloor = locked ? c.startBal : Math.min(c.startBal, peak - c.maxDD);
   const hasThr = typeof c.threshold === 'number' && c.threshold > 0;
   const floor = hasThr ? Math.max(c.threshold, estFloor) : estFloor; // the floor only rises, so the higher number is the safe one
@@ -1016,7 +1112,7 @@ function proState() {
   const wk0 = weekStart(nyToday());
   const paidThisWeek = PRO.payouts.filter(p => p.account === a.id && p.date >= wk0).reduce((x, p) => x + p.amount, 0);
   const weekProfit = TRADES.filter(t => t.account === a.id && t.date >= wk0).reduce((x, t) => x + t.pnl, 0);
-  return {c, a, bal, peak, floor, hasThr, locked, cush, risk, n, phase, paid, earned: bal - c.startBal + paid, pts, nT, onSize, flags, overDays, start, weeksIn, lockAt,
+  return {basis, skipped, c, a, bal, peak, floor, hasThr, locked, cush, risk, n, phase, paid, earned: bal - c.startBal + paid, pts, nT, onSize, flags, overDays, start, weeksIn, lockAt,
     weekProfit, paidThisWeek, payout: paidThisWeek > 0 && bal < c.keep2 ? 0 : proPayout(c, bal, locked, weekProfit), defense: !locked && cush < 1200};
 }
 
@@ -1051,6 +1147,8 @@ const PHASES = [
 function renderPro() {
   if (typeof renderImportAccts === 'function' && $('#i-acct')) renderImportAccts();
   const wrap = $('#proWrap'); if (!wrap) return;
+  const pa0 = proCfg().account;
+  if (pa0 && ACCTS.some(a => a.id === pa0) && !acctShown(pa0)) { wrap.hidden = true; return; }
   wrap.hidden = false;
   const c = proCfg(), sel = $('#p-acct');
   const keep = sel.value || c.account;
@@ -1167,7 +1265,7 @@ function drawPace(S) {
     'On pace': `Week ${wk}: you've made ${fmtUSD(actualY)} vs a plan of ${fmtUSD(planNow)}. Right where you should be.`,
     'Behind pace': `Week ${wk}: you've made ${fmtUSD(actualY)} vs a plan of ${fmtUSD(planNow)}. That's fine and normal. Don't catch up by sizing up; keep taking only Desk setups.`
   }[status];
-  $('#proPaceNote').textContent = msg;
+  $('#proPaceNote').textContent = msg + ' ' + S.basis;
   // phase table
   const yourRate = wNow >= 1 ? actualY / wNow : null;
   const rows = PHASES.map(ph => {
